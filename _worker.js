@@ -236,6 +236,18 @@ async function api(req, env, url) {
     const m = await listMeta({ DB: KV }, 'file:');
     return J({ items: [...m].map(([id, x]) => ({ id, ...x })) });
   }
+  // 資料區的資料夾清單（可建立空資料夾）
+  if (path === '/api/filedirs') {
+    const KV = env.RAWDB || env.DB;
+    if (method === 'GET') return J({ items: (KV && await KV.get('filedirs', 'json')) || [] });
+    if (method === 'PUT') {
+      if (!KV) return J({ error: '尚未綁定 KV 儲存空間 DB。' }, 503);
+      const b = await req.json();
+      const items = [...new Set((Array.isArray(b.items) ? b.items : []).map(x => String(x || '').trim().slice(0, 40)).filter(Boolean))].slice(0, 200);
+      await KV.put('filedirs', JSON.stringify(items));
+      return J({ ok: true, items });
+    }
+  }
   if (path === '/api/files' && method === 'POST') {
     const KV = env.RAWDB || env.DB;
     if (!KV) return J({ error: '尚未綁定 KV 儲存空間 DB。' }, 503);

@@ -91,6 +91,9 @@ input:focus,textarea:focus,select:focus{outline:none;border-color:var(--accent);
 .cent .ppl{font-size:.85rem;color:var(--muted)}.cent .ppl b{color:var(--fg);font-weight:500}
 .cent .acts{display:flex;gap:4px;align-items:start}
 .offr{}
+.fdz{border:1.5px dashed var(--line);border-radius:8px;padding:10px 12px;color:var(--muted);font-size:.85rem;text-align:center}
+#filesView.fdrop .fdz{border-color:var(--accent);background:var(--accent-soft);color:var(--accent)}#filesView.fdrop{outline:2px dashed var(--accent);outline-offset:6px;border-radius:10px}
+.fdir.fhot{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
 .fdir .flist{padding:0 10px 8px;display:grid;gap:2px}.fitem{display:flex;gap:10px;align-items:flex-start;padding:8px 6px;border-top:1px solid var(--line)}.fitem:first-child{border-top:0}
 .fic{flex:0 0 auto;font:700 .66rem var(--mono);padding:4px 5px;border-radius:5px;background:var(--accent-soft);color:var(--accent);min-width:34px;text-align:center;margin-top:2px}
 .fmain{flex:1;min-width:0}.fname{font-weight:600;color:var(--fg);word-break:break-all}.fname:hover{color:var(--accent)}.fitem .acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
@@ -1121,15 +1124,15 @@ function clPrint(){const M=state.clogM;const [Y,Mo]=M.split('-').map(Number);
   let el=$('printArea');if(!el){el=document.createElement('div');el.id='printArea';document.body.appendChild(el)}el.innerHTML=html;
   const t=document.title;document.title=`點工紀錄_${Y}-${String(Mo).padStart(2,'0')}`;setTimeout(()=>{window.print();setTimeout(()=>{document.title=t},500)},50)}
 // ===== 資料區：兩個廠共用的檔案空間 =====
-let FILES=null,FPEND={},FQ='',FOPEN=new Set(['__all']),FUP=[],FEDIT=null,FDEL=null;
-async function loadFiles(){try{const r=await fetch('api/files',{cache:'no-store'});if(r.ok){const L=(await r.json()).items||[];const now=Date.now();
+let FDIRS=[],FNEWDIR=false,FILES=null,FPEND={},FQ='',FOPEN=new Set(['__all']),FUP=[],FEDIT=null,FDEL=null;
+async function loadFiles(){fetch('api/filedirs',{cache:'no-store'}).then(r=>r.json()).then(j=>{FDIRS=j.items||[];if(state.view==='files'&&FILES)renderFiles()}).catch(()=>{});try{const r=await fetch('api/files',{cache:'no-store'});if(r.ok){const L=(await r.json()).items||[];const now=Date.now();
   const m=new Map(L.map(x=>[x.id,x]));for(const [id,p] of Object.entries(FPEND)){if(now-p.t>90000){delete FPEND[id];continue}if(p.v)m.set(id,p.v);else m.delete(id)}FILES=[...m.values()]}}catch(e){if(!FILES)FILES=[]}
   if(state.view==='files')renderFiles()}
 const ficon=x=>{const n=String(x.n).toLowerCase(),y=String(x.y);return /\.pdf$/.test(n)||y.includes('pdf')?'PDF':/\.(xlsx?|csv)$/.test(n)?'XLS':/\.(docx?)$/.test(n)?'DOC':/\.(pptx?)$/.test(n)?'PPT':/\.(dwg|dxf)$/.test(n)?'CAD':/\.(zip|rar|7z)$/.test(n)?'ZIP':y.startsWith('image/')?'IMG':'檔案'};
 function renderFiles(){if(FILES===null){$('filesView').innerHTML='<div class="empty">載入中…</div>';loadFiles();return}
   const q=FQ.trim().toLowerCase();const L=FILES.filter(x=>!q||[x.n,x.f,x.o].join(' ').toLowerCase().includes(q)).sort((a,b)=>String(b.at).localeCompare(String(a.at)));
-  const folders=[...new Set(FILES.map(x=>x.f||'未分類'))].sort((a,b)=>a==='未分類'?1:b==='未分類'?-1:a.localeCompare(b,'zh-Hant'));
-  const shown=[...new Set(L.map(x=>x.f||'未分類'))].sort((a,b)=>folders.indexOf(a)-folders.indexOf(b));const tot=FILES.reduce((t,x)=>t+(+x.s||0),0);
+  const folders=[...new Set([...FDIRS,...FILES.map(x=>x.f||'未分類')])].sort((a,b)=>a==='未分類'?1:b==='未分類'?-1:a.localeCompare(b,'zh-Hant'));
+  const shown=[...new Set([...(q?[]:FDIRS),...L.map(x=>x.f||'未分類')])].sort((a,b)=>folders.indexOf(a)-folders.indexOf(b));const tot=FILES.reduce((t,x)=>t+(+x.s||0),0);
   const item=x=>{const ed=FEDIT===x.id;return `<div class="fitem"><span class="fic">${ficon(x)}</span>
     <div class="fmain"><a href="api/files/${esc(x.id)}" target="_blank" rel="noopener" class="fname">${esc(x.n)}</a>
      <div class="src">${fsz(+x.s||0)} · ${esc(String(x.at||'').slice(0,10).replace(/-/g,'/'))}${x.o?' · '+esc(x.o):''}</div>
@@ -1138,30 +1141,49 @@ function renderFiles(){if(FILES===null){$('filesView').innerHTML='<div class="em
   $('filesView').innerHTML=`<div class="dayrow"><h2>資料區 <span class="count">${FILES.length} 個檔案 · ${fsz(tot)} · 兩個廠共用</span></h2></div>
    <form class="jform" id="fUp"><h3 style="margin:0">上傳檔案</h3>
     <div class="fields"><label class="f" style="grid-column:span 2">選擇檔案（可一次選多個，單檔 24MB 以內）<input type="file" id="fu_file" multiple></label>
+ <div class="fdz" style="grid-column:1/-1">也可以直接把檔案<b>拖曳</b>到這一頁；拖到下方某個資料夾上，就會放進那個資料夾</div>
      <label class="f">資料夾<input id="fu_f" list="fFolders" placeholder="例：圖面、合約、報價單" value="${esc(state.fFolder||'')}"></label>
      <label class="f">備註（選填）<input id="fu_o" placeholder="說明這批檔案"></label></div>
     <datalist id="fFolders">${folders.map(f=>`<option value="${esc(f)}">`).join('')}</datalist>
     <div class="row" style="gap:10px"><button type="submit" class="btn primary">上傳</button><span class="src" id="fuMsg"></span></div></form>
    <div class="row" style="gap:8px;margin:14px 0 8px"><input id="fq" type="search" value="${esc(FQ)}" placeholder="搜尋檔名、資料夾、備註" style="flex:1;max-width:360px">
-    <button type="button" class="btn small" data-fexp="1">全部展開</button><button type="button" class="btn small" data-fexp="0">全部收合</button></div>
-   ${L.length?shown.map(f=>{const F=L.filter(x=>(x.f||'未分類')===f);const op=q||FOPEN.has('__all')||FOPEN.has(f);
-     return `<details class="odday fdir" data-fdir="${esc(f)}"${op?' open':''}><summary><b>📁 ${esc(f)}</b><span class="count">${F.length} 個 · ${fsz(F.reduce((t,x)=>t+(+x.s||0),0))}</span></summary><div class="flist">${F.map(item).join('')}</div></details>`}).join('')
+    <button type="button" class="btn small primary" data-fnewdir>＋ 新增資料夾</button><button type="button" class="btn small" data-fexp="1">全部展開</button><button type="button" class="btn small" data-fexp="0">全部收合</button></div>
+   ${FNEWDIR?`<div class="row" style="gap:6px;margin:0 0 10px"><input id="fnd" placeholder="新資料夾名稱，例：竣工圖" style="width:16em"><button type="button" class="btn small primary" data-fnewok>建立</button><button type="button" class="btn small" data-fnewx>取消</button><span class="src" id="fndMsg"></span></div>`:''}
+   ${shown.length?shown.map(f=>{const F=L.filter(x=>(x.f||'未分類')===f);const op=q||FOPEN.has('__all')||FOPEN.has(f);
+     return `<details class="odday fdir" data-fdir="${esc(f)}"${op?' open':''}><summary><b>📁 ${esc(f)}</b><span class="count">${F.length} 個${F.length?' · '+fsz(F.reduce((t,x)=>t+(+x.s||0),0)):''}</span>${F.length?'':`<button type="button" class="btn small danger" data-fdeldir="${esc(f)}" style="margin-left:auto">刪除空資料夾</button>`}</summary><div class="flist">${F.length?F.map(item).join(''):'<div class="src" style="padding:8px 6px">空的資料夾。把檔案拖到這裡，或上傳時選這個資料夾。</div>'}</div></details>`}).join('')
    :`<div class="empty">${FILES.length?'沒有符合的檔案。':'還沒有檔案。用上面的「上傳檔案」放進來，可以自訂資料夾分類。'}</div>`}`;
   const fq=$('fq');fq.oninput=()=>{FQ=fq.value;const pos=fq.selectionStart;renderFiles();const n=$('fq');n.focus();n.setSelectionRange(pos,pos)}}
+$('filesView').addEventListener('keydown',e=>{if(e.target.id==='fnd'&&e.key==='Enter'){e.preventDefault();document.querySelector('[data-fnewok]').click()}if(e.target.id==='fnd'&&e.key==='Escape'){FNEWDIR=false;renderFiles()}});
 $('filesView').addEventListener('toggle',e=>{const d=e.target;if(!d.matches||!d.matches('details.fdir'))return;FOPEN.delete('__all');if(d.open)FOPEN.add(d.dataset.fdir);else FOPEN.delete(d.dataset.fdir)},true);
 $('filesView').addEventListener('click',async e=>{
+  if(e.target.closest('[data-fnewdir]')){FNEWDIR=true;renderFiles();$('fnd').focus();return}
+  if(e.target.closest('[data-fnewx]')){FNEWDIR=false;renderFiles();return}
+  const nk=e.target.closest('[data-fnewok]');if(nk){const n=$('fnd').value.trim();if(!n){$('fndMsg').textContent='請輸入名稱';return}
+    if(FDIRS.includes(n)||FILES.some(x=>x.f===n)){$('fndMsg').textContent='已經有這個資料夾';return}nk.disabled=true;
+    try{const r=await call('api/filedirs','PUT',{items:[...FDIRS,n]});FDIRS=r.items;FNEWDIR=false;FOPEN.add(n);state.fFolder=n;renderFiles()}catch(err){nk.disabled=false;$('fndMsg').textContent=err.message}return}
+  const dd=e.target.closest('[data-fdeldir]');if(dd){e.preventDefault();const n=dd.dataset.fdeldir;if(FILES.some(x=>x.f===n))return;dd.disabled=true;
+    try{const r=await call('api/filedirs','PUT',{items:FDIRS.filter(x=>x!==n)});FDIRS=r.items;if(state.fFolder===n)state.fFolder='';renderFiles()}catch(err){dd.disabled=false}return}
   const ex=e.target.closest('[data-fexp]');if(ex){FOPEN=ex.dataset.fexp==='1'?new Set(['__all']):new Set();renderFiles();return}
   const ed=e.target.closest('[data-fedit]');if(ed){FEDIT=ed.dataset.fedit||null;renderFiles();return}
   const sv=e.target.closest('[data-fsave]');if(sv){sv.disabled=true;const id=sv.dataset.fsave;try{const r=await call('api/files/'+id,'PATCH',{f:$('fe_f').value,o:$('fe_o').value});FPEND[id]={v:r.item,t:Date.now()};FILES=FILES.map(x=>x.id===id?r.item:x);FEDIT=null;FOPEN.add(r.item.f);renderFiles()}catch(err){sv.disabled=false;alert(err.message)}return}
   const dl=e.target.closest('[data-fdel]');if(dl){const id=dl.dataset.fdel;if(FDEL!==id){FDEL=id;renderFiles();setTimeout(()=>{if(FDEL===id){FDEL=null;if(state.view==='files')renderFiles()}},4000);return}
     dl.disabled=true;try{await call('api/files/'+id,'DELETE');FPEND[id]={v:null,t:Date.now()};FILES=FILES.filter(x=>x.id!==id);FDEL=null;renderFiles()}catch(err){dl.disabled=false;dl.textContent='失敗'}return}});
-$('filesView').addEventListener('submit',async e=>{e.preventDefault();const fs=[...($('fu_file').files||[])];const msg=$('fuMsg');if(!fs.length){msg.textContent='請先選擇檔案。';return}
-  const f=$('fu_f').value.trim()||'未分類',o=$('fu_o').value.trim();state.fFolder=f;const big=fs.filter(x=>x.size>24*1024*1024);if(big.length){msg.textContent='超過 24MB：'+big.map(x=>x.name).join('、');return}
-  const btn=e.target.querySelector('[type=submit]');btn.disabled=true;let ok=0,bad=[];
+$('filesView').addEventListener('submit',e=>{e.preventDefault();upFiles([...($('fu_file').files||[])])});
+// 拖曳檔案到資料區任何地方就上傳（放到某個資料夾上，就上傳到那個資料夾）
+let FDRAG=0;
+$('filesView').addEventListener('dragenter',e=>{if(![...(e.dataTransfer?.types||[])].includes('Files'))return;e.preventDefault();FDRAG++;$('filesView').classList.add('fdrop')});
+$('filesView').addEventListener('dragover',e=>{if(![...(e.dataTransfer?.types||[])].includes('Files'))return;e.preventDefault();e.dataTransfer.dropEffect='copy';
+  document.querySelectorAll('.fdir.fhot').forEach(d=>d.classList.remove('fhot'));const d=e.target.closest('details.fdir');if(d)d.classList.add('fhot')});
+$('filesView').addEventListener('dragleave',e=>{if(--FDRAG<=0){FDRAG=0;$('filesView').classList.remove('fdrop');document.querySelectorAll('.fdir.fhot').forEach(d=>d.classList.remove('fhot'))}});
+$('filesView').addEventListener('drop',e=>{e.preventDefault();FDRAG=0;$('filesView').classList.remove('fdrop');const d=e.target.closest('details.fdir');document.querySelectorAll('.fdir.fhot').forEach(x=>x.classList.remove('fhot'));
+  const fs=[...(e.dataTransfer?.files||[])].filter(f=>f.size>0||f.type);if(!fs.length){$('fuMsg').textContent='沒有讀到檔案（資料夾請先壓縮成 zip 再拖進來）。';return}upFiles(fs,d?d.dataset.fdir:null)});
+async function upFiles(fs,folder){const msg=$('fuMsg');if(!fs.length){msg.textContent='請先選擇檔案。';return}
+  const f=folder||$('fu_f').value.trim()||'未分類',o=$('fu_o').value.trim();state.fFolder=f;const big=fs.filter(x=>x.size>24*1024*1024);if(big.length){msg.textContent='超過 24MB：'+big.map(x=>x.name).join('、');return}
+  const btn=document.querySelector('#fUp [type=submit]');btn.disabled=true;let ok=0,bad=[];
   for(const [i,file] of fs.entries()){msg.textContent=`上傳中 ${i+1}／${fs.length}：${file.name}`;
     try{const r=await fetch('api/files',{method:'POST',headers:{'content-type':file.type||'application/octet-stream','x-name':encodeURIComponent(file.name),'x-folder':encodeURIComponent(f),'x-note':encodeURIComponent(o)},body:file});const j=await r.json();if(!r.ok)throw new Error(j.error||r.status);
       FPEND[j.item.id]={v:j.item,t:Date.now()};FILES.push(j.item);ok++}catch(err){bad.push(file.name+'（'+err.message+'）')}}
-  FOPEN.add(f);renderFiles();$('fuMsg').textContent=`已上傳 ${ok} 個到「${f}」${bad.length?'；失敗：'+bad.join('、'):''}`});
+  FOPEN.add(f);renderFiles();$('fuMsg').textContent=`已上傳 ${ok} 個到「${f}」${bad.length?'；失敗：'+bad.join('、'):''}`}
 function renderCrew(){if(!CLF)CLF=blankClog();const M=state.clogM;const [Y,Mo]=M.split('-').map(Number);
   const list=CLOG.filter(x=>String(x.date).slice(0,7)===M).sort((a,b)=>b.date.localeCompare(a.date)||String(a.created).localeCompare(String(b.created)));
   const days=[...new Set(list.map(x=>x.date))];const lbAll=list.filter(x=>x.kind==='labor').reduce((t,x)=>t+(+x.labor||0),0);
