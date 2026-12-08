@@ -229,6 +229,49 @@ async function api(req, env, url) {
   }
 
   // 人員名單：兩個廠共用（姓名＋公司）
+  // 資料區：兩個廠共用的檔案空間（任何檔案，分資料夾）
+  if (path === '/api/files' && method === 'GET') {
+    const KV = env.RAWDB || env.DB;
+    if (!KV) return J({ items: [] });
+    const m = await listMeta({ DB: KV }, 'file:');
+    return J({ items: [...m].map(([id, x]) => ({ id, ...x })) });
+  }
+  if (path === '/api/files' && method === 'POST') {
+    const KV = env.RAWDB || env.DB;
+    if (!KV) return J({ error: '尚未綁定 KV 儲存空間 DB。' }, 503);
+    const dec = v => { try { return decodeURIComponent(v || ''); } catch (e) { return ''; } };
+    const buf = await req.arrayBuffer();
+    if (!buf.byteLength) return J({ error: '檔案是空的。' }, 400);
+    if (buf.byteLength > 24 * 1024 * 1024) return J({ error: '檔案超過 24MB，請壓縮或分割後再上傳。' }, 413);
+    const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+    const meta = { n: dec(req.headers.get('x-name')).slice(0, 120) || 'file', f: dec(req.headers.get('x-folder')).trim().slice(0, 40) || '未分類',
+      o: dec(req.headers.get('x-note')).slice(0, 120), y: (req.headers.get('content-type') || 'application/octet-stream').slice(0, 80), s: buf.byteLength, at: new Date().toISOString() };
+    await KV.put('file:' + id, buf, { metadata: meta });
+    return J({ ok: true, item: { id, ...meta } });
+  }
+  const fm = path.match(/^\/api\/files\/([a-z0-9]+)$/);
+  if (fm) {
+    const KV = env.RAWDB || env.DB;
+    if (!KV) return J({ error: '尚未綁定 KV 儲存空間 DB。' }, 503);
+    if (method === 'GET') {
+      const { value, metadata } = await KV.getWithMetadata('file:' + fm[1], 'arrayBuffer');
+      if (!value) return new Response('not found', { status: 404 });
+      const disp = url.searchParams.has('dl') ? 'attachment' : 'inline';
+      return new Response(value, { headers: { 'content-type': metadata?.y || 'application/octet-stream', 'content-disposition': disp + "; filename*=UTF-8''" + encodeURIComponent(metadata?.n || 'file'), 'cache-control': 'private, max-age=86400' } });
+    }
+    if (method === 'PATCH') {
+      const b = await req.json();
+      const { value, metadata } = await KV.getWithMetadata('file:' + fm[1], 'arrayBuffer');
+      if (!value) return J({ error: '找不到這個檔案。' }, 404);
+      const meta = { ...(metadata || {}) };
+      if (typeof b.f === 'string') meta.f = b.f.trim().slice(0, 40) || '未分類';
+      if (typeof b.n === 'string' && b.n.trim()) meta.n = b.n.trim().slice(0, 120);
+      if (typeof b.o === 'string') meta.o = b.o.slice(0, 120);
+      await KV.put('file:' + fm[1], value, { metadata: meta });
+      return J({ ok: true, item: { id: fm[1], ...meta } });
+    }
+    if (method === 'DELETE') { await KV.delete('file:' + fm[1]); return J({ ok: true }); }
+  }
   if (path === '/api/roster') {
     const KV = env.RAWDB || env.DB;
     if (method === 'GET') return J({ items: (KV && await KV.get('roster', 'json')) || [] });

@@ -91,6 +91,9 @@ input:focus,textarea:focus,select:focus{outline:none;border-color:var(--accent);
 .cent .ppl{font-size:.85rem;color:var(--muted)}.cent .ppl b{color:var(--fg);font-weight:500}
 .cent .acts{display:flex;gap:4px;align-items:start}
 .offr{}
+.fdir .flist{padding:0 10px 8px;display:grid;gap:2px}.fitem{display:flex;gap:10px;align-items:flex-start;padding:8px 6px;border-top:1px solid var(--line)}.fitem:first-child{border-top:0}
+.fic{flex:0 0 auto;font:700 .66rem var(--mono);padding:4px 5px;border-radius:5px;background:var(--accent-soft);color:var(--accent);min-width:34px;text-align:center;margin-top:2px}
+.fmain{flex:1;min-width:0}.fname{font-weight:600;color:var(--fg);word-break:break-all}.fname:hover{color:var(--accent)}.fitem .acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
 .svps{display:flex;flex-wrap:wrap;gap:4px 8px}.svp{font:600 .82rem var(--sans);white-space:nowrap}.svp.svna{color:var(--muted);font-weight:400}.svp.ok{color:var(--ok)}
 .svmc{display:block;border:0;background:none;padding:0;cursor:pointer;color:var(--muted);text-align:left}.svmc:hover{color:var(--accent);text-decoration:underline}
 .svsch{margin-top:4px;padding:2px 8px;font-size:.78rem}
@@ -329,6 +332,7 @@ details.raw pre{white-space:pre-wrap;font:.76rem/1.5 var(--mono);background:var(
       <button type="button" data-view="iso">已完工機台 <span class="badge" id="isoBadge" hidden></span></button>
       <button type="button" data-view="survey">會勘紀錄</button>
       <button type="button" data-view="crew">點工紀錄</button>
+      <button type="button" data-view="files">資料區</button>
       <button type="button" data-view="query">查詢</button>
     </nav>
     <div id="queryCtl" style="display:grid;gap:10px">
@@ -380,6 +384,7 @@ details.raw pre{white-space:pre-wrap;font:.76rem/1.5 var(--mono);background:var(
   <section id="svyView" hidden></section>
   <section id="calView" hidden></section>
   <section id="crewView" hidden></section>
+  <section id="filesView" hidden></section>
 </div></main>
 
 <div class="modal" id="loginModal" hidden>
@@ -537,13 +542,14 @@ function bookTable(list,Q,title,note){
   <div class="btable tbl"><table><thead><tr><th>Take off 編號</th><th>機台碼</th><th style="text-align:right">TMS-CMM</th><th>頁籤</th></tr></thead><tbody>${rows}</tbody></table>${list.length>LIM?`<div class="more">只顯示前 ${LIM} 筆，請輸入更完整的關鍵字。</div>`:''}</div></section>`}
 const legend=`<div class="legend">${Object.keys(LABEL).map(k=>`<span class="chip ${k}">${LABEL[k]}</span>`).join('')}<span class="chip fixed">人工確認</span><span>待確認點位可按「人工確認吻合」，不需登入。</span></div>`;
 function render(){
-  const jv=state.view==='jobs',iv=state.view==='iso',sv=state.view==='survey',cv=state.view==='cal',wv=state.view==='crew',ov=jv||iv||sv||cv||wv;$('calView').hidden=!cv;$('crewView').hidden=!wv;$('jobsView').hidden=!jv;$('isoView').hidden=!iv;$('svyView').hidden=!sv;$('out').hidden=ov;$('queryCtl').hidden=ov;$('editPanel').hidden=ov||!EDIT;
+  const jv=state.view==='jobs',iv=state.view==='iso',sv=state.view==='survey',cv=state.view==='cal',wv=state.view==='crew',fv=state.view==='files',ov=jv||iv||sv||cv||wv||fv;$('calView').hidden=!cv;$('crewView').hidden=!wv;$('filesView').hidden=!fv;$('jobsView').hidden=!jv;$('isoView').hidden=!iv;$('svyView').hidden=!sv;$('out').hidden=ov;$('queryCtl').hidden=ov;$('editPanel').hidden=ov||!EDIT;
   document.querySelectorAll('.tabs button').forEach(b=>{if(b.dataset.view===state.view)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});
   if(jv){renderJobs();return}
   if(iv){renderIso();return}
   if(sv){renderSvy();return}
   if(cv){renderCal();return}
   if(wv){renderCrew();return}
+  if(fv){renderFiles();return}
   const Q=norm(state.q);const out=$('out');$('qClear').hidden=!state.q;
   applyJobState();
   const list=D.appr.concat(D.virt||[]).filter(passFilter);
@@ -745,7 +751,7 @@ const todayStr=()=>new Date().toLocaleDateString('sv-SE');
 const addDays=(d,n)=>{const x=new Date(d+'T00:00:00');x.setDate(x.getDate()+n);return x.toLocaleDateString('sv-SE')};
 const WD=['日','一','二','三','四','五','六'];
 const dayLabel=d=>{const x=new Date(d+'T00:00:00');return `${x.getMonth()+1}/${x.getDate()}（${WD[x.getDay()]}）`};
-const viewOfHash=()=>({'#jobs':'jobs','#iso':'iso','#survey':'survey','#cal':'cal','#crew':'crew','#query':'query'})[location.hash]||'cal';
+const viewOfHash=()=>({'#jobs':'jobs','#iso':'iso','#survey':'survey','#cal':'cal','#crew':'crew','#files':'files','#query':'query'})[location.hash]||'cal';
 state.view=viewOfHash();state.isoF='all';
 state.day=todayStr();
 let WHO='';try{WHO=localStorage.getItem('exq-who')||''}catch(e){}
@@ -1114,6 +1120,48 @@ function clPrint(){const M=state.clogM;const [Y,Mo]=M.split('-').map(Number);
    ${Object.keys(pd).length?`<section class="psec" style="break-inside:avoid"><h2>人員出工統計</h2><table><thead><tr><th>公司</th><th>人員</th><th class="num">出工天數</th><th class="num">拆機</th><th class="num">裝機</th><th class="num">點工</th></tr></thead><tbody>${Object.entries(pd).sort((a,b)=>coOf(a[0]).localeCompare(coOf(b[0]))||b[1].days.size-a[1].days.size).map(([n,v])=>`<tr><td>${esc(coOf(n)||'—')}</td><td>${esc(n)}</td><td class="num">${v.days.size}</td><td class="num">${v.dehook||''}</td><td class="num">${v.hook||''}</td><td class="num">${v.labor||''}</td></tr>`).join('')}</tbody></table></section>`:''}`;
   let el=$('printArea');if(!el){el=document.createElement('div');el.id='printArea';document.body.appendChild(el)}el.innerHTML=html;
   const t=document.title;document.title=`點工紀錄_${Y}-${String(Mo).padStart(2,'0')}`;setTimeout(()=>{window.print();setTimeout(()=>{document.title=t},500)},50)}
+// ===== 資料區：兩個廠共用的檔案空間 =====
+let FILES=null,FPEND={},FQ='',FOPEN=new Set(['__all']),FUP=[],FEDIT=null,FDEL=null;
+async function loadFiles(){try{const r=await fetch('api/files',{cache:'no-store'});if(r.ok){const L=(await r.json()).items||[];const now=Date.now();
+  const m=new Map(L.map(x=>[x.id,x]));for(const [id,p] of Object.entries(FPEND)){if(now-p.t>90000){delete FPEND[id];continue}if(p.v)m.set(id,p.v);else m.delete(id)}FILES=[...m.values()]}}catch(e){if(!FILES)FILES=[]}
+  if(state.view==='files')renderFiles()}
+const ficon=x=>{const n=String(x.n).toLowerCase(),y=String(x.y);return /\.pdf$/.test(n)||y.includes('pdf')?'PDF':/\.(xlsx?|csv)$/.test(n)?'XLS':/\.(docx?)$/.test(n)?'DOC':/\.(pptx?)$/.test(n)?'PPT':/\.(dwg|dxf)$/.test(n)?'CAD':/\.(zip|rar|7z)$/.test(n)?'ZIP':y.startsWith('image/')?'IMG':'檔案'};
+function renderFiles(){if(FILES===null){$('filesView').innerHTML='<div class="empty">載入中…</div>';loadFiles();return}
+  const q=FQ.trim().toLowerCase();const L=FILES.filter(x=>!q||[x.n,x.f,x.o].join(' ').toLowerCase().includes(q)).sort((a,b)=>String(b.at).localeCompare(String(a.at)));
+  const folders=[...new Set(FILES.map(x=>x.f||'未分類'))].sort((a,b)=>a==='未分類'?1:b==='未分類'?-1:a.localeCompare(b,'zh-Hant'));
+  const shown=[...new Set(L.map(x=>x.f||'未分類'))].sort((a,b)=>folders.indexOf(a)-folders.indexOf(b));const tot=FILES.reduce((t,x)=>t+(+x.s||0),0);
+  const item=x=>{const ed=FEDIT===x.id;return `<div class="fitem"><span class="fic">${ficon(x)}</span>
+    <div class="fmain"><a href="api/files/${esc(x.id)}" target="_blank" rel="noopener" class="fname">${esc(x.n)}</a>
+     <div class="src">${fsz(+x.s||0)} · ${esc(String(x.at||'').slice(0,10).replace(/-/g,'/'))}${x.o?' · '+esc(x.o):''}</div>
+     ${ed?`<div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap"><input id="fe_f" list="fFolders" value="${esc(x.f||'未分類')}" placeholder="資料夾" style="width:10em"><input id="fe_o" value="${esc(x.o||'')}" placeholder="備註" style="flex:1;min-width:8em"><button type="button" class="btn small primary" data-fsave="${esc(x.id)}">儲存</button><button type="button" class="btn small" data-fedit="">取消</button></div>`:''}</div>
+    <div class="acts"><a class="btn small" href="api/files/${esc(x.id)}?dl=1">下載</a><button type="button" class="btn small" data-fedit="${esc(x.id)}">搬移／備註</button><button type="button" class="btn small danger" data-fdel="${esc(x.id)}">${FDEL===x.id?'確定刪除？':'刪除'}</button></div></div>`};
+  $('filesView').innerHTML=`<div class="dayrow"><h2>資料區 <span class="count">${FILES.length} 個檔案 · ${fsz(tot)} · 兩個廠共用</span></h2></div>
+   <form class="jform" id="fUp"><h3 style="margin:0">上傳檔案</h3>
+    <div class="fields"><label class="f" style="grid-column:span 2">選擇檔案（可一次選多個，單檔 24MB 以內）<input type="file" id="fu_file" multiple></label>
+     <label class="f">資料夾<input id="fu_f" list="fFolders" placeholder="例：圖面、合約、報價單" value="${esc(state.fFolder||'')}"></label>
+     <label class="f">備註（選填）<input id="fu_o" placeholder="說明這批檔案"></label></div>
+    <datalist id="fFolders">${folders.map(f=>`<option value="${esc(f)}">`).join('')}</datalist>
+    <div class="row" style="gap:10px"><button type="submit" class="btn primary">上傳</button><span class="src" id="fuMsg"></span></div></form>
+   <div class="row" style="gap:8px;margin:14px 0 8px"><input id="fq" type="search" value="${esc(FQ)}" placeholder="搜尋檔名、資料夾、備註" style="flex:1;max-width:360px">
+    <button type="button" class="btn small" data-fexp="1">全部展開</button><button type="button" class="btn small" data-fexp="0">全部收合</button></div>
+   ${L.length?shown.map(f=>{const F=L.filter(x=>(x.f||'未分類')===f);const op=q||FOPEN.has('__all')||FOPEN.has(f);
+     return `<details class="odday fdir" data-fdir="${esc(f)}"${op?' open':''}><summary><b>📁 ${esc(f)}</b><span class="count">${F.length} 個 · ${fsz(F.reduce((t,x)=>t+(+x.s||0),0))}</span></summary><div class="flist">${F.map(item).join('')}</div></details>`}).join('')
+   :`<div class="empty">${FILES.length?'沒有符合的檔案。':'還沒有檔案。用上面的「上傳檔案」放進來，可以自訂資料夾分類。'}</div>`}`;
+  const fq=$('fq');fq.oninput=()=>{FQ=fq.value;const pos=fq.selectionStart;renderFiles();const n=$('fq');n.focus();n.setSelectionRange(pos,pos)}}
+$('filesView').addEventListener('toggle',e=>{const d=e.target;if(!d.matches||!d.matches('details.fdir'))return;FOPEN.delete('__all');if(d.open)FOPEN.add(d.dataset.fdir);else FOPEN.delete(d.dataset.fdir)},true);
+$('filesView').addEventListener('click',async e=>{
+  const ex=e.target.closest('[data-fexp]');if(ex){FOPEN=ex.dataset.fexp==='1'?new Set(['__all']):new Set();renderFiles();return}
+  const ed=e.target.closest('[data-fedit]');if(ed){FEDIT=ed.dataset.fedit||null;renderFiles();return}
+  const sv=e.target.closest('[data-fsave]');if(sv){sv.disabled=true;const id=sv.dataset.fsave;try{const r=await call('api/files/'+id,'PATCH',{f:$('fe_f').value,o:$('fe_o').value});FPEND[id]={v:r.item,t:Date.now()};FILES=FILES.map(x=>x.id===id?r.item:x);FEDIT=null;FOPEN.add(r.item.f);renderFiles()}catch(err){sv.disabled=false;alert(err.message)}return}
+  const dl=e.target.closest('[data-fdel]');if(dl){const id=dl.dataset.fdel;if(FDEL!==id){FDEL=id;renderFiles();setTimeout(()=>{if(FDEL===id){FDEL=null;if(state.view==='files')renderFiles()}},4000);return}
+    dl.disabled=true;try{await call('api/files/'+id,'DELETE');FPEND[id]={v:null,t:Date.now()};FILES=FILES.filter(x=>x.id!==id);FDEL=null;renderFiles()}catch(err){dl.disabled=false;dl.textContent='失敗'}return}});
+$('filesView').addEventListener('submit',async e=>{e.preventDefault();const fs=[...($('fu_file').files||[])];const msg=$('fuMsg');if(!fs.length){msg.textContent='請先選擇檔案。';return}
+  const f=$('fu_f').value.trim()||'未分類',o=$('fu_o').value.trim();state.fFolder=f;const big=fs.filter(x=>x.size>24*1024*1024);if(big.length){msg.textContent='超過 24MB：'+big.map(x=>x.name).join('、');return}
+  const btn=e.target.querySelector('[type=submit]');btn.disabled=true;let ok=0,bad=[];
+  for(const [i,file] of fs.entries()){msg.textContent=`上傳中 ${i+1}／${fs.length}：${file.name}`;
+    try{const r=await fetch('api/files',{method:'POST',headers:{'content-type':file.type||'application/octet-stream','x-name':encodeURIComponent(file.name),'x-folder':encodeURIComponent(f),'x-note':encodeURIComponent(o)},body:file});const j=await r.json();if(!r.ok)throw new Error(j.error||r.status);
+      FPEND[j.item.id]={v:j.item,t:Date.now()};FILES.push(j.item);ok++}catch(err){bad.push(file.name+'（'+err.message+'）')}}
+  FOPEN.add(f);renderFiles();$('fuMsg').textContent=`已上傳 ${ok} 個到「${f}」${bad.length?'；失敗：'+bad.join('、'):''}`});
 function renderCrew(){if(!CLF)CLF=blankClog();const M=state.clogM;const [Y,Mo]=M.split('-').map(Number);
   const list=CLOG.filter(x=>String(x.date).slice(0,7)===M).sort((a,b)=>b.date.localeCompare(a.date)||String(a.created).localeCompare(String(b.created)));
   const days=[...new Set(list.map(x=>x.date))];const lbAll=list.filter(x=>x.kind==='labor').reduce((t,x)=>t+(+x.labor||0),0);
@@ -1302,7 +1350,7 @@ $('jobsView').addEventListener('submit',async e=>{e.preventDefault();const msg=$
 function clearQ(){state.q='';$('q').value='';save();render();window.scrollTo({top:0})}
 $('qClear').addEventListener('click',()=>{clearQ();$('q').focus()});
 document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('[data-view]');if(!b)return;if(b.dataset.view==='query'){state.q='';$('q').value='';save()}state.view=b.dataset.view;
-  if(state.view!=='query'){history.replaceState(null,'','#'+state.view);loadJobs();if(state.view==='survey')loadSvy();if(state.view==='crew')loadClog()}else history.replaceState(null,'','#query');render();window.scrollTo({top:0})});
+  if(state.view!=='query'){history.replaceState(null,'','#'+state.view);loadJobs();if(state.view==='survey')loadSvy();if(state.view==='crew')loadClog();if(state.view==='files')loadFiles()}else history.replaceState(null,'','#query');render();window.scrollTo({top:0})});
 window.addEventListener('hashchange',()=>{state.view=viewOfHash();render()});
 $('out').addEventListener('click',e=>{const gj=e.target.closest('[data-gojobs]');if(gj){state.view='jobs';state.day=gj.dataset.gojobs;FORM.date=state.day;history.replaceState(null,'','#jobs');render();window.scrollTo({top:0});return}
   const s=e.target.closest('[data-sched]');if(!s)return;const a=D.appr.find(x=>String(x.id)===s.dataset.sched);if(!a)return;
