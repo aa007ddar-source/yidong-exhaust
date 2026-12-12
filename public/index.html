@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
-<title>毅東工程 Exhaust</title>
+<title>毅東工程Micro施工</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+TC:wght@400;500;600&display=swap">
 <style>
 /* Layout: sticky search bar over a single reading column; results stack as machine cards, Take off book rows as a dense mono table; edit tools appear as a panel under the bar */
@@ -323,7 +323,7 @@ details.raw pre{white-space:pre-wrap;font:.76rem/1.5 var(--mono);background:var(
 <header class="top">
   <div class="wrap">
     <div class="brand">
-      <h1>毅東工程 Exhaust</h1>
+      <h1>毅東工程Micro施工</h1>
       <div class="plants" role="group" aria-label="切換廠區">
         <button type="button" data-plant="F16">后里 F16</button>
         <button type="button" data-plant="TL">銅鑼廠</button>
@@ -414,7 +414,7 @@ const PQ=PLANT==='F16'?'':'?p='+PLANT;
 const TLX=PLANT==='TL'||PLANT==='TLD',DRP=PLANT==='TLD'; // 銅鑼不分區；銅鑼 Drain 用 Drain 需求取代 Exhaust 需求 // 給 <img>、連結用（沒辦法帶標頭）
 (()=>{const _f=window.fetch.bind(window);window.fetch=(u,o={})=>{const s=String(u&&u.url||u);
   if(/^\/?api\//.test(s)||s.startsWith(location.origin+'/api/')){const h=new Headers(o.headers||{});if(!h.has('x-plant'))h.set('x-plant',PLANT);o={...o,headers:h}}return _f(u,o)}})();
-document.title=`毅東工程 Exhaust · ${PLANTS[PLANT]}`;
+document.title=`毅東工程Micro施工 · ${PLANTS[PLANT]}`;
 document.querySelectorAll('[data-plant]').forEach(b=>{b.setAttribute('aria-pressed',String(b.dataset.plant===PLANT));
   b.addEventListener('click',()=>{if(b.dataset.plant===PLANT)return;try{localStorage.setItem('exq-plant',b.dataset.plant)}catch(e){}const u=new URL(location.href);u.searchParams.delete('plant');history.replaceState(null,'',u.pathname+u.search+u.hash);location.reload()})});
 const SKEY=PLANT==='F16'?'exq':'exq-'+PLANT;
@@ -842,7 +842,7 @@ async function isoExport(kind,btn){const R=isoRows();if(!R.length)return;const s
   const grp={};for(const r of R){const k=r.date?r.date.slice(0,7):'none';(grp[k]=grp[k]||[]).push(r)}
   const keys=Object.keys(grp).sort((a,b)=>a==='none'?1:b==='none'?-1:b.localeCompare(a));const fl=isoFiltLabel();
   const miss=R.filter(r=>r.st!=='齊全').length;
-  const html=`<div class="phead"><h1>毅東工程 Exhaust · 已完工機台</h1><div>${esc(PLANTS[PLANT])} · 共 ${R.length} 台 · 圖檔齊全 ${R.length-miss} · 待補 ${miss}${fl?' · 條件：'+esc(fl):''} · 匯出 ${stamp.replace(/-/g,'/')}</div></div>
+  const html=`<div class="phead"><h1>毅東工程Micro施工 · 已完工機台</h1><div>${esc(PLANTS[PLANT])} · 共 ${R.length} 台 · 圖檔齊全 ${R.length-miss} · 待補 ${miss}${fl?' · 條件：'+esc(fl):''} · 匯出 ${stamp.replace(/-/g,'/')}</div></div>
    ${keys.map(k=>{const L=grp[k];const pd=L.filter(r=>r.st!=='齊全').length;return `<section class="psec"><h2>${k==='none'?'無完工日期':`${+k.slice(0,4)} 年 ${+k.slice(5,7)} 月`}<small>${L.length} 台${pd?` · 待補圖檔 ${pd}`:' · 圖檔齊全'}</small></h2><table><thead><tr><th style="width:5em">完工</th><th>機台</th><th>棟別</th><th>樓層</th><th>柱位</th><th>廠商</th><th class="num" style="width:3.2em">ISO</th><th class="num" style="width:3.2em">樂高</th><th>圖檔</th><th style="width:3.6em">點位</th></tr></thead><tbody>${
      L.map(r=>`<tr><td>${r.date?r.date.slice(5).replace('-','/'):'—'}</td><td class="mono">${esc(r.t)}</td><td>${esc(r.area)}</td><td>${esc(r.floor)}</td><td>${esc(r.col)}</td><td>${esc(r.vendor)}</td><td class="num">${r.iso||''}</td><td class="num">${r.lego||''}</td><td>${r.st==='齊全'?'齊全':'<b>'+esc(r.st)+'</b>'}</td><td>${r.appr==='已核准'?'核准':'—'}</td></tr>`).join('')}</tbody></table></section>`}).join('')}`;
   let el=$('printArea');if(!el){el=document.createElement('div');el.id='printArea';document.body.appendChild(el)}el.innerHTML=html;
@@ -1143,7 +1143,7 @@ function clPrint(){const M=state.clogM;const [Y,Mo]=M.split('-').map(Number);
       L.map(x=>`<tr><td>${md(x.date)}</td><td>${esc((PLANTS[x.pl]||'').replace('后里 ',''))}</td>${labor?`<td>${esc(x.work||'點工')}</td>`:''}<td class="mono">${(x.tools||[]).map(esc).join('<br>')||(labor?'':esc(x.work||''))}${!labor&&x.work&&(x.tools||[]).length?`<div class="sm">${esc(x.work)}</div>`:''}</td><td>${ppl(x)}${x.note?`<div class="sm">${esc(x.note)}</div>`:''}</td><td class="num">${labor?(x.labor??''):(x.crew||[]).length}</td></tr>`).join('')}</tbody></table></section>`};
   const pd={};for(const x of list)for(const n of x.crew||[]){const o=pd[n]=pd[n]||{days:new Set(),dehook:0,hook:0,labor:0};o.days.add(x.date);if(o[x.kind]!=null)o[x.kind]++}
   const other=list.filter(x=>!['dehook','hook','labor'].includes(x.kind));
-  const html=`<div class="phead"><h1>毅東工程 Exhaust · 點工紀錄</h1><div>${Object.values(PLANTS).join('＋')} · ${Y} 年 ${Mo} 月 · 匯出 ${todayStr().replace(/-/g,'/')}</div></div>
+  const html=`<div class="phead"><h1>毅東工程Micro施工 · 點工紀錄</h1><div>${Object.values(PLANTS).join('＋')} · ${Y} 年 ${Mo} 月 · 匯出 ${todayStr().replace(/-/g,'/')}</div></div>
    ${sec('拆機',list.filter(x=>x.kind==='dehook'))}${sec('裝機',list.filter(x=>x.kind==='hook'))}${sec('點工',list.filter(x=>x.kind==='labor'),true)}${other.length?sec('其他',other):''}
    ${Object.keys(pd).length?`<section class="psec" style="break-inside:avoid"><h2>人員出工統計</h2><table><thead><tr><th>公司</th><th>人員</th><th class="num">出工天數</th><th class="num">拆機</th><th class="num">裝機</th><th class="num">點工</th></tr></thead><tbody>${Object.entries(pd).sort((a,b)=>coOf(a[0]).localeCompare(coOf(b[0]))||b[1].days.size-a[1].days.size).map(([n,v])=>`<tr><td>${esc(coOf(n)||'—')}</td><td>${esc(n)}</td><td class="num">${v.days.size}</td><td class="num">${v.dehook||''}</td><td class="num">${v.hook||''}</td><td class="num">${v.labor||''}</td></tr>`).join('')}</tbody></table></section>`:''}`;
   let el=$('printArea');if(!el){el=document.createElement('div');el.id='printArea';document.body.appendChild(el)}el.innerHTML=html;
