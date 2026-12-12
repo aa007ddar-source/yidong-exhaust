@@ -528,7 +528,7 @@ async function api(req, env, url) {
 }
 
 // ── 廠區分開：后里 F16 沿用原本的資料（不加前綴）；銅鑼廠（TL）的資料都存在「TL/」底下
-const PLANTS = { F16: '', TL: 'TL/' };
+const PLANTS = { F16: '', TL: 'TL/', TLD: 'TLD/' };
 function plantOf(req, url) {
   const p = String(req.headers.get('x-plant') || url.searchParams.get('p') || 'F16').toUpperCase();
   return p in PLANTS ? p : 'F16';
