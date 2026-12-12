@@ -99,7 +99,9 @@ input:focus,textarea:focus,select:focus{outline:none;border-color:var(--accent);
 .fmain{flex:1;min-width:0}.fname{font-weight:600;color:var(--fg);word-break:break-all}.fname:hover{color:var(--accent)}.fitem .acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
 .svps{display:flex;flex-wrap:wrap;gap:4px 8px}.svp{font:600 .82rem var(--sans);white-space:nowrap}.svp.svna{color:var(--muted);font-weight:400}.svp.ok{color:var(--ok)}
 .svmc{display:block;border:0;background:none;padding:0;cursor:pointer;color:var(--muted);text-align:left}.svmc:hover{color:var(--accent);text-decoration:underline}
-.drbtn{margin-left:4px}
+.drm{border:1px solid var(--line);border-radius:10px;background:var(--surface);margin:0 0 8px}.drm.on{border-color:var(--accent)}
+.drh{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;width:100%;text-align:left;background:none;border:0;padding:10px 12px;cursor:pointer;font:inherit;color:inherit}
+.drh .mono{font-family:var(--mono)}.drc{color:var(--muted)}.drn{font-weight:600}.drcats{flex-basis:100%;padding-left:18px;font-size:.8rem;color:var(--muted)}.drb{padding:0 12px 12px;overflow-x:auto}.drm{overflow:hidden;max-width:100%}
 .svsch{margin-top:4px;padding:2px 8px;font-size:.78rem}
 .wglist{padding:0 12px 10px;display:grid;gap:4px}.wgi{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;padding:6px 8px;border-radius:8px}.wgi:hover,.wgi.on{background:var(--accent-soft)}
 .wgi .pt{font:600 .92rem var(--mono)}.wgs{font-size:.8rem;padding:1px 8px;border-radius:999px;border:1px dashed var(--warn,#b7791f);color:var(--warn,#b7791f)}.wgs.ok{border-style:solid;border-color:var(--ok);color:var(--ok)}
@@ -335,6 +337,7 @@ details.raw pre{white-space:pre-wrap;font:.76rem/1.5 var(--mono);background:var(
       <button type="button" data-view="jobs">每日施工 <span class="badge" id="jobBadge" hidden></span></button>
       <button type="button" data-view="iso">已完工機台 <span class="badge" id="isoBadge" hidden></span></button>
       <button type="button" data-view="survey">會勘紀錄</button>
+      <button type="button" data-view="drain" id="tabDrain" hidden>Drain</button>
       <button type="button" data-view="crew">點工紀錄</button>
       <button type="button" data-view="files">資料區</button>
       <button type="button" data-view="query">查詢</button>
@@ -387,6 +390,7 @@ details.raw pre{white-space:pre-wrap;font:.76rem/1.5 var(--mono);background:var(
   <section id="isoView" hidden></section>
   <section id="svyView" hidden></section>
   <section id="calView" hidden></section>
+  <section id="drainView" hidden></section>
   <section id="crewView" hidden></section>
   <section id="filesView" hidden></section>
 </div></main>
@@ -546,7 +550,7 @@ function bookTable(list,Q,title,note){
   <div class="btable tbl"><table><thead><tr><th>Take off 編號</th><th>機台碼</th><th style="text-align:right">TMS-CMM</th><th>頁籤</th></tr></thead><tbody>${rows}</tbody></table>${list.length>LIM?`<div class="more">只顯示前 ${LIM} 筆，請輸入更完整的關鍵字。</div>`:''}</div></section>`}
 const legend=`<div class="legend">${Object.keys(LABEL).map(k=>`<span class="chip ${k}">${LABEL[k]}</span>`).join('')}<span class="chip fixed">人工確認</span><span>待確認點位可按「人工確認吻合」，不需登入。</span></div>`;
 function render(){
-  const jv=state.view==='jobs',iv=state.view==='iso',sv=state.view==='survey',cv=state.view==='cal',wv=state.view==='crew',fv=state.view==='files',ov=jv||iv||sv||cv||wv||fv;$('calView').hidden=!cv;$('crewView').hidden=!wv;$('filesView').hidden=!fv;$('jobsView').hidden=!jv;$('isoView').hidden=!iv;$('svyView').hidden=!sv;$('out').hidden=ov;$('queryCtl').hidden=ov;$('editPanel').hidden=ov||!EDIT;
+  const jv=state.view==='jobs',iv=state.view==='iso',sv=state.view==='survey',cv=state.view==='cal',wv=state.view==='crew',fv=state.view==='files',dv=state.view==='drain',ov=jv||iv||sv||cv||wv||fv||dv;$('drainView').hidden=!dv;$('calView').hidden=!cv;$('crewView').hidden=!wv;$('filesView').hidden=!fv;$('jobsView').hidden=!jv;$('isoView').hidden=!iv;$('svyView').hidden=!sv;$('out').hidden=ov;$('queryCtl').hidden=ov;$('editPanel').hidden=ov||!EDIT;
   document.querySelectorAll('.tabs button').forEach(b=>{if(b.dataset.view===state.view)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});
   if(jv){renderJobs();return}
   if(iv){renderIso();return}
@@ -554,6 +558,7 @@ function render(){
   if(cv){renderCal();return}
   if(wv){renderCrew();return}
   if(fv){renderFiles();return}
+  if(dv){renderDrain();return}
   const Q=norm(state.q);const out=$('out');$('qClear').hidden=!state.q;
   applyJobState();
   const list=D.appr.concat(D.virt||[]).filter(passFilter);
@@ -755,7 +760,7 @@ const todayStr=()=>new Date().toLocaleDateString('sv-SE');
 const addDays=(d,n)=>{const x=new Date(d+'T00:00:00');x.setDate(x.getDate()+n);return x.toLocaleDateString('sv-SE')};
 const WD=['日','一','二','三','四','五','六'];
 const dayLabel=d=>{const x=new Date(d+'T00:00:00');return `${x.getMonth()+1}/${x.getDate()}（${WD[x.getDay()]}）`};
-const viewOfHash=()=>({'#jobs':'jobs','#iso':'iso','#survey':'survey','#cal':'cal','#crew':'crew','#files':'files','#query':'query'})[location.hash]||'cal';
+const viewOfHash=()=>({'#jobs':'jobs','#iso':'iso','#survey':'survey','#cal':'cal','#crew':'crew','#files':'files','#drain':'drain','#query':'query'})[location.hash]||'cal';
 state.view=viewOfHash();state.isoF='all';
 state.day=todayStr();
 let WHO='';try{WHO=localStorage.getItem('exq-who')||''}catch(e){}
@@ -963,10 +968,10 @@ function renderSvy(){if(!SVF)SVF=blankSvy();const f=state.svyF;
   const NOGRP=PLANT==='TL';const gk=x=>NOGRP?'':(x.grp||'其他');
   const order=['A3','A1/A2'];const grps=[...new Set(list.map(gk))].sort((a,b)=>((order.indexOf(a)+1||99)-(order.indexOf(b)+1||99))||a.localeCompare(b));
   const row=x=>`<tr class="${x.done?'done':''}"><td><input type="checkbox" data-svdone="${esc(x.id)}"${x.done?' checked':''}${x.auto&&x.done?' disabled title="依每日施工進度自動判斷"':''} aria-label="完成" style="width:18px;height:18px;accent-color:var(--accent)"></td>
-    <td><button class="pt" data-svq="${esc(x.tool)}" style="font-weight:600">${esc(x.tool)}</button>${x.auto?`<div class="lk" style="color:${x.done?'var(--ok)':'var(--warn,#b7791f)'}">裝機 100%${x.auto.hook?' '+md(x.auto.hook):''}${x.done?` · 送氣完成${x.auto.gas?' '+md(x.auto.gas):''}`:' · 待送氣'}</div>`:''}<button type="button" class="lk svmc" data-svedit="${esc(x.id)}" title="點一下修改 MICAP">MICAP ${x.micap?esc(x.micap):'＋'}</button>${x.link?`<div class="lk">＋${esc(x.link)}</div>`:''}${x.spec&&x.spec.length?`<button type="button" class="btn small specbtn" data-svspec="${esc(x.id)}" aria-expanded="${SVOPEN.has(x.id)}">${SVOPEN.has(x.id)?'▾':'▸'} Exhaust 需求 ${x.spec.length}</button>`:`<button type="button" class="btn small specbtn" data-spadd="${esc(x.id)}">＋ Exhaust 需求</button>`}${PLANT==='TL'&&x.drain&&x.drain.length?`<button type="button" class="btn small specbtn drbtn" data-svdrain="${esc(x.id)}" aria-expanded="${DROPEN.has(x.id)}">${DROPEN.has(x.id)?'▾':'▸'} Drain 需求 ${x.drain.length}</button>`:''}</td>
+    <td><button class="pt" data-svq="${esc(x.tool)}" style="font-weight:600">${esc(x.tool)}</button>${x.auto?`<div class="lk" style="color:${x.done?'var(--ok)':'var(--warn,#b7791f)'}">裝機 100%${x.auto.hook?' '+md(x.auto.hook):''}${x.done?` · 送氣完成${x.auto.gas?' '+md(x.auto.gas):''}`:' · 待送氣'}</div>`:''}<button type="button" class="lk svmc" data-svedit="${esc(x.id)}" title="點一下修改 MICAP">MICAP ${x.micap?esc(x.micap):'＋'}</button>${x.link?`<div class="lk">＋${esc(x.link)}</div>`:''}${x.spec&&x.spec.length?`<button type="button" class="btn small specbtn" data-svspec="${esc(x.id)}" aria-expanded="${SVOPEN.has(x.id)}">${SVOPEN.has(x.id)?'▾':'▸'} Exhaust 需求 ${x.spec.length}</button>`:`<button type="button" class="btn small specbtn" data-spadd="${esc(x.id)}">＋ Exhaust 需求</button>`}</td>
     <td class="d">${esc(x.floor||'—')}</td><td class="d">${x.svy?md(x.svy):'—'}</td><td class="d">${x.odd?md(x.odd):'—'}</td><td class="d">${x.on?md(x.on):esc(x.onText||'—')}${x.on&&x.onText?`<div class="lk">${esc(x.onText)}</div>`:''}${onFlag(x)}</td><td class="d">${svyWork(x)}</td>
     <td>${esc(x.gd||'')}</td><td>${esc(x.vendor||'')}</td><td>${svyProg(x)}</td>
-    <td class="acts"><button class="btn small" data-svedit="${esc(x.id)}">修改</button> <button class="btn small danger" data-svdel="${esc(x.id)}">刪除</button><div class="src" data-svmsg="${esc(x.id)}"></div></td></tr>${SPECED&&SPECED.id===x.id?`<tr class="specrow"><td colspan="11">${specEditor()}</td></tr>`:x.spec&&x.spec.length&&SVOPEN.has(x.id)?`<tr class="specrow"><td colspan="11"><div class="row" style="gap:10px;margin-bottom:6px"><span class="src">${esc([x.area,x.loc,x.floor,x.src].filter(Boolean).join(' · '))}</span><button type="button" class="btn small" data-spedit="${esc(x.id)}">編輯 Exhaust 需求</button></div>${specTable(x.spec)}</td></tr>`:''}${PLANT==='TL'&&x.drain&&x.drain.length&&DROPEN.has(x.id)?`<tr class="specrow"><td colspan="11"><div class="src" style="margin-bottom:6px">Drain 需求 · ${esc(x.src||'')}</div>${drainTable(x.drain)}</td></tr>`:''}`;
+    <td class="acts"><button class="btn small" data-svedit="${esc(x.id)}">修改</button> <button class="btn small danger" data-svdel="${esc(x.id)}">刪除</button><div class="src" data-svmsg="${esc(x.id)}"></div></td></tr>${SPECED&&SPECED.id===x.id?`<tr class="specrow"><td colspan="11">${specEditor()}</td></tr>`:x.spec&&x.spec.length&&SVOPEN.has(x.id)?`<tr class="specrow"><td colspan="11"><div class="row" style="gap:10px;margin-bottom:6px"><span class="src">${esc([x.area,x.loc,x.floor,x.src].filter(Boolean).join(' · '))}</span><button type="button" class="btn small" data-spedit="${esc(x.id)}">編輯 Exhaust 需求</button></div>${specTable(x.spec)}</td></tr>`:''}`;
   const open=all.filter(x=>!x.done&&!x.wgas),wg=all.filter(x=>x.wgas).length,soon=open.filter(x=>x.on&&x.on>=todayStr()&&x.on<=addDays(todayStr(),7)).length,late=open.filter(x=>x.on&&x.on<todayStr()).length;
   $('svyView').innerHTML=`<div class="jobs"><div class="dayrow"><h2>機台會勘紀錄 <span class="count">${all.length} 筆 · 未完成 ${open.length}${wg?` · 待送氣 ${wg}`:''}${soon?` · 7 天內 ON ${soon}`:''}${late?` · 已過 ON ${late}`:''}</span></h2>
    <div class="filters" role="group" aria-label="會勘篩選">${[['open','未完成'],['gas','待送氣'],['done','已完成'],['all','全部']].map(([k,v])=>`<button type="button" data-svf="${k}" aria-pressed="${f===k}">${v}</button>`).join('')}</div></div>
@@ -1066,7 +1071,6 @@ $('svyView').addEventListener('click',async e=>{
     const sv=e.target.closest('[data-spsave]');if(sv){sv.disabled=true;const id=SPECED.id;const rows=SPECED.rows.filter(r=>SPK.some(([k])=>String(r[k]||'').trim()));
       try{const r=await call('api/survey/'+id,'PATCH',{spec:rows});SVPEND[id]={v:r.item,t:Date.now()};SVY=svApply(SVY);SPECED=null;SVOPEN.add(id);renderSvy();const m=document.querySelector(`[data-svmsg="${CSS.escape(id)}"]`);if(m)m.textContent='Exhaust 需求已儲存'}
       catch(err){sv.disabled=false;$('spMsg').textContent='儲存失敗：'+err.message}return}}
-  const dr=e.target.closest('[data-svdrain]');if(dr){const id=dr.dataset.svdrain;if(DROPEN.has(id))DROPEN.delete(id);else DROPEN.add(id);renderSvy();return}
   const sp=e.target.closest('[data-svspec]');if(sp){const id=sp.dataset.svspec;if(SVOPEN.has(id))SVOPEN.delete(id);else SVOPEN.add(id);renderSvy();return}
   if(e.target.closest('[data-tumscancel]')){TUMS=null;MLIST=null;$('tumsPrev').innerHTML='';return}
   const mo=e.target.closest('[data-mlok]');if(mo&&MLIST){mo.disabled=true;const grp=($('ml_grp')||{}).value||'';const nw=MLIST.filter(x=>!x.ex&&(x.tool||x.micap));
@@ -1206,6 +1210,25 @@ async function upFiles(fs,folder){const msg=$('fuMsg');if(!fs.length){msg.textCo
     try{const r=await fetch('api/files',{method:'POST',headers:{'content-type':file.type||'application/octet-stream','x-name':encodeURIComponent(file.name),'x-folder':encodeURIComponent(f),'x-note':encodeURIComponent(o)},body:file});const j=await r.json();if(!r.ok)throw new Error(j.error||r.status);
       FPEND[j.item.id]={v:j.item,t:Date.now()};FILES.push(j.item);ok++}catch(err){bad.push(file.name+'（'+err.message+'）')}}
   FOPEN.add(f);renderFiles();$('fuMsg').textContent=`已上傳 ${ok} 個到「${f}」${bad.length?'；失敗：'+bad.join('、'):''}`}
+// ===== Drain 分頁（銅鑼廠）：會勘紀錄匯入 TUMS 時一起帶入的 facility_drains =====
+if(PLANT==='TL')$('tabDrain').hidden=false;else if(location.hash==='#drain')state.view='cal';
+let DRQ='';
+function renderDrain(){const q=DRQ.trim().toUpperCase().replace(/\s+/g,'');
+  const all=SVY.filter(x=>x.drain&&x.drain.length).sort((a,b)=>tkey(a.tool).localeCompare(tkey(b.tool)));const no=SVY.filter(x=>!(x.drain&&x.drain.length));
+  const L=all.filter(x=>!q||[x.tool,x.micap,x.link,x.floor,x.drain.map(r=>[r.pt,r.cat,r.chem,r.tpoc].join(' ')).join(' ')].join(' ').toUpperCase().replace(/\s+/g,'').includes(q));
+  const tot=all.reduce((t,x)=>t+x.drain.length,0);
+  const row=x=>{const cats=[...new Set(x.drain.map(r=>r.cat))];const lpm=x.drain.reduce((t,r)=>t+(/^LPM$/i.test(r.unit)?+r.flow||0:0),0);const op=DROPEN.has(x.id);
+    return `<div class="drm${op?' on':''}"><button type="button" class="drh" data-drtog="${esc(x.id)}" aria-expanded="${op}"><span class="drc">${op?'▾':'▸'}</span><b class="mono">${esc(x.tool)}</b><span class="src">${x.micap?'MICAP '+esc(x.micap)+' · ':''}${esc(x.floor||'')}</span>
+      <span class="drn">${x.drain.length} 個接點${lpm?` · ${Math.round(lpm*100)/100} LPM`:''}</span><span class="drcats">${cats.map(esc).join('、')}</span></button>
+      ${op?`<div class="drb"><div class="src" style="margin:0 0 6px">${esc(x.src||'')}</div>${drainTable(x.drain)}</div>`:''}</div>`};
+  $('drainView').innerHTML=`<div class="jobs"><div class="dayrow"><h2>Drain 需求 <span class="count">${all.length} 台 · ${tot} 個接點</span></h2></div>
+   <div class="row" style="gap:8px;margin:0 0 12px;flex-wrap:wrap"><input id="drQ" type="search" value="${esc(DRQ)}" placeholder="搜尋機台、MICAP、派點、類別、化學品、TPOC" style="flex:1;max-width:420px">
+    <button type="button" class="btn small" data-drexp="1">全部展開</button><button type="button" class="btn small" data-drexp="0">全部收合</button>${q?`<span class="src">找到 ${L.length} 台</span>`:''}</div>
+   <p class="src" style="margin:0 0 10px">Drain 資料在「會勘紀錄」用「匯入 TUMS Excel」時，從 facility_drains 頁一起帶入。${no.length?`還沒有 Drain 資料的機台：${no.map(x=>esc(x.tool)).join('、')}`:''}</p>
+   ${L.length?L.map(row).join(''):`<div class="empty">${all.length?'沒有符合的機台。':'還沒有 Drain 資料。到「會勘紀錄」重新匯入 TUMS Excel 就會帶進來。'}</div>`}</div>`;
+  const i=$('drQ');i.oninput=e=>{if(e.isComposing)return;DRQ=i.value;const pos=i.selectionStart;renderDrain();const n=$('drQ');n.focus();try{n.setSelectionRange(pos,pos)}catch(_){}};i.addEventListener('compositionend',()=>i.oninput({}))}
+$('drainView').addEventListener('click',e=>{const t=e.target.closest('[data-drtog]');if(t){const id=t.dataset.drtog;if(DROPEN.has(id))DROPEN.delete(id);else DROPEN.add(id);renderDrain();return}
+  const x=e.target.closest('[data-drexp]');if(x){DROPEN.clear();if(x.dataset.drexp==='1')for(const y of SVY)if(y.drain&&y.drain.length)DROPEN.add(y.id);renderDrain()}});
 function renderCrew(){if(!CLF)CLF=blankClog();const M=state.clogM;const [Y,Mo]=M.split('-').map(Number);
   const list=CLOG.filter(x=>String(x.date).slice(0,7)===M).sort((a,b)=>b.date.localeCompare(a.date)||String(a.created).localeCompare(String(b.created)));
   const days=[...new Set(list.map(x=>x.date))];const lbAll=list.filter(x=>x.kind==='labor').reduce((t,x)=>t+(+x.labor||0),0);
@@ -1394,7 +1417,7 @@ $('jobsView').addEventListener('submit',async e=>{e.preventDefault();const msg=$
 function clearQ(){state.q='';$('q').value='';save();render();window.scrollTo({top:0})}
 $('qClear').addEventListener('click',()=>{clearQ();$('q').focus()});
 document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('[data-view]');if(!b)return;if(b.dataset.view==='query'){state.q='';$('q').value='';save()}state.view=b.dataset.view;
-  if(state.view!=='query'){history.replaceState(null,'','#'+state.view);loadJobs();if(state.view==='survey')loadSvy();if(state.view==='crew')loadClog();if(state.view==='files')loadFiles()}else history.replaceState(null,'','#query');render();window.scrollTo({top:0})});
+  if(state.view!=='query'){history.replaceState(null,'','#'+state.view);loadJobs();if(state.view==='survey'||state.view==='drain')loadSvy();if(state.view==='crew')loadClog();if(state.view==='files')loadFiles()}else history.replaceState(null,'','#query');render();window.scrollTo({top:0})});
 window.addEventListener('hashchange',()=>{state.view=viewOfHash();render()});
 $('out').addEventListener('click',e=>{const gj=e.target.closest('[data-gojobs]');if(gj){state.view='jobs';state.day=gj.dataset.gojobs;FORM.date=state.day;history.replaceState(null,'','#jobs');render();window.scrollTo({top:0});return}
   const s=e.target.closest('[data-sched]');if(!s)return;const a=D.appr.find(x=>String(x.id)===s.dataset.sched);if(!a)return;
