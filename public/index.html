@@ -99,6 +99,7 @@ input:focus,textarea:focus,select:focus{outline:none;border-color:var(--accent);
 .fmain{flex:1;min-width:0}.fname{font-weight:600;color:var(--fg);word-break:break-all}.fname:hover{color:var(--accent)}.fitem .acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
 .svps{display:flex;flex-wrap:wrap;gap:4px 8px}.svp{font:600 .82rem var(--sans);white-space:nowrap}.svp.svna{color:var(--muted);font-weight:400}.svp.ok{color:var(--ok)}
 .svmc{display:block;border:0;background:none;padding:0;cursor:pointer;color:var(--muted);text-align:left}.svmc:hover{color:var(--accent);text-decoration:underline}
+.drbtn{margin-left:4px}
 .svsch{margin-top:4px;padding:2px 8px;font-size:.78rem}
 .wglist{padding:0 12px 10px;display:grid;gap:4px}.wgi{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;padding:6px 8px;border-radius:8px}.wgi:hover,.wgi.on{background:var(--accent-soft)}
 .wgi .pt{font:600 .92rem var(--mono)}.wgs{font-size:.8rem;padding:1px 8px;border-radius:999px;border:1px dashed var(--warn,#b7791f);color:var(--warn,#b7791f)}.wgs.ok{border-style:solid;border-color:var(--ok);color:var(--ok)}
@@ -883,7 +884,22 @@ const cmmTxt=n=>Math.round(n*100)/100;
 function specSummary(spec){return specGroups(spec).map(g=>`${sysShort(g.sys)} ${g.rows.length} 個接點 ${cmmTxt(g.cmm)} CMM`).join('／')}
 function specTable(spec){return specGroups(spec).map(g=>`<div class="specg"><div class="spech"><b>${esc(g.sys)}</b><span>派點 <code>${[...g.pts].map(esc).join('、')||'—'}</code></span><span>${g.rows.length} 個接點 · 合計 <b>${cmmTxt(g.cmm)} CMM</b>${g.rows.some(r=>r.unit&&!/^CMM$/i.test(r.unit))?'<small class="src">（已換算 CFM／LPM）</small>':''}</span><span>管徑 ${[...g.sizes].map(esc).join('、')}</span></div>
   <div class="tbl"><table class="spect"><thead><tr><th>元件</th><th>樓層</th><th>流量</th><th>管徑</th><th>壓力 (Pa)</th><th>接點編號</th><th>TPOC</th><th>備註</th></tr></thead><tbody>${g.rows.map(r=>`<tr><td>${esc(r.comp)}</td><td class="d">${esc(r.fl||'')}</td><td class="d">${esc(r.flow)} ${esc(r.unit)}</td><td class="d">${esc(r.size)}${inchOf(r.size)!==r.size?` <span class="lk">(${esc(inchOf(r.size))})</span>`:''}</td><td class="d">${esc(r.pmax)}～${esc(r.pmin)}</td><td class="d">${esc(r.vno)}</td><td class="d">${esc(r.tpoc)}</td><td>${esc(r.rmk)}</td></tr>`).join('')}</tbody></table></div></div>`).join('')}
-const SVOPEN=new Set();
+const SVOPEN=new Set(),DROPEN=new Set();
+// Drain 需求（銅鑼廠）：TUMS facility_drains 頁
+function parseDrains(wb){const ws=wb.Sheets['facility_drains'];if(!ws)return [];const A=XLSX.utils.sheet_to_json(ws,{header:1,raw:true,defval:null});const H=(A[0]||[]).map(v=>String(v||'').trim());const ix=n=>H.indexOf(n);
+  const iC=ix('Drains_Category'),iD=ix('Drains_ID');if(iC<0)return [];const PT=/^[A-Z0-9]+-[A-Z(]/i;let iP=H.findIndex((h,i)=>i<iC&&/更/.test(h));if(iP<0)iP=0;
+  const g=(r,n)=>{const i=ix(n);return i<0||r[i]==null?'':String(r[i]).trim()};
+  const fc=wb.Sheets['facility_component']?XLSX.utils.sheet_to_json(wb.Sheets['facility_component'],{defval:''}):[];
+  const flOf=c=>{const m=fc.find(x=>String(x.Component).trim().toUpperCase()===String(c).trim().toUpperCase());return m?String(m.Floor||''):''};const out=[];
+  for(const r of A.slice(1)){if(!r)continue;const cat=r[iC]==null?'':String(r[iC]).trim();if(!cat||(iD>=0&&r[iD]==null))continue;const pt=r[iP]==null?'':String(r[iP]).trim();const comp=g(r,'Component');const u=g(r,'Connection_SizeUnit');
+    const chem=[1,2,3,4,5].map(k=>g(r,'Chemical'+k)).filter(v=>v&&v!=='-').join('、');const tu=g(r,'Temperature_Unit');
+    out.push({cat,pt:PT.test(pt)&&!/^facility_/.test(pt)?pt:'',comp,fl:flOf(comp),meth:g(r,'Emission_Method'),chem,flow:g(r,'Flow_Peak'),unit:g(r,'Flow_Unit'),temp:g(r,'Temperature_Max')?g(r,'Temperature_Max')+(tu||''):'',
+      size:(g(r,'Connection_SizeOD')+(u==='A'?'A':u?' '+u:'')).trim(),type:g(r,'Connection_Type'),mat:g(r,'Connection_Material'),vno:g(r,'Vendor_ConnectionNo'),tpoc:g(r,'TPOC_Number'),rmk:g(r,'Remarks')})}
+  return out}
+function drainTable(D){const G=new Map();for(const r of D){if(!G.has(r.cat))G.set(r.cat,[]);G.get(r.cat).push(r)}
+  return [...G].map(([cat,R])=>{const pts=[...new Set(R.map(r=>r.pt).filter(Boolean))],sizes=[...new Set(R.map(r=>r.size).filter(Boolean))];const lpm=R.reduce((t,r)=>t+(/^LPM$/i.test(r.unit)?+r.flow||0:0),0);
+    return `<div class="specg"><div class="spech"><b>${esc(cat)}</b><span>派點 <code>${pts.map(esc).join('、')||'—'}</code></span><span>${R.length} 個接點${lpm?` · 合計 <b>${Math.round(lpm*100)/100} LPM</b>`:''}</span><span>管徑 ${sizes.map(esc).join('、')}</span></div>
+    <div class="tbl"><table class="spect"><thead><tr><th>元件</th><th>樓層</th><th>排放</th><th>化學品</th><th>流量</th><th>溫度</th><th>管徑</th><th>接頭／材質</th><th>接點編號</th><th>TPOC</th><th>備註</th></tr></thead><tbody>${R.map(r=>`<tr><td>${esc(r.comp)}</td><td class="d">${esc(r.fl||'')}</td><td>${r.meth==='Gravitation'?'重力':r.meth==='Pressure'?'壓力':esc(r.meth)}</td><td>${esc(r.chem)}</td><td class="d">${esc(r.flow)} ${esc(r.unit)}</td><td class="d">${esc(r.temp)}</td><td class="d">${esc(r.size)}${inchOf(r.size)!==r.size?` <span class="lk">(${esc(inchOf(r.size))})</span>`:''}</td><td>${esc([r.type,r.mat].filter(Boolean).join('／'))}</td><td class="d">${esc(r.vno)}</td><td class="d">${esc(r.tpoc)}</td><td>${esc(r.rmk)}</td></tr>`).join('')}</tbody></table></div></div>`}).join('')}
 // 備註用的管材規格：材質＋吋數＊數量（65A、75A＝3吋，100A＝4吋，150A＝6吋）
 const A2IN={15:'1/2',20:'3/4',25:'1',32:'1-1/4',40:'1-1/2',50:'2',65:'3',75:'3',80:'3',100:'4',125:'5',150:'6',200:'8',250:'10',300:'12'};
 const NW2IN={16:'3/4',25:'1',40:'1-1/2',50:'2'};
@@ -947,10 +963,10 @@ function renderSvy(){if(!SVF)SVF=blankSvy();const f=state.svyF;
   const NOGRP=PLANT==='TL';const gk=x=>NOGRP?'':(x.grp||'其他');
   const order=['A3','A1/A2'];const grps=[...new Set(list.map(gk))].sort((a,b)=>((order.indexOf(a)+1||99)-(order.indexOf(b)+1||99))||a.localeCompare(b));
   const row=x=>`<tr class="${x.done?'done':''}"><td><input type="checkbox" data-svdone="${esc(x.id)}"${x.done?' checked':''}${x.auto&&x.done?' disabled title="依每日施工進度自動判斷"':''} aria-label="完成" style="width:18px;height:18px;accent-color:var(--accent)"></td>
-    <td><button class="pt" data-svq="${esc(x.tool)}" style="font-weight:600">${esc(x.tool)}</button>${x.auto?`<div class="lk" style="color:${x.done?'var(--ok)':'var(--warn,#b7791f)'}">裝機 100%${x.auto.hook?' '+md(x.auto.hook):''}${x.done?` · 送氣完成${x.auto.gas?' '+md(x.auto.gas):''}`:' · 待送氣'}</div>`:''}<button type="button" class="lk svmc" data-svedit="${esc(x.id)}" title="點一下修改 MICAP">MICAP ${x.micap?esc(x.micap):'＋'}</button>${x.link?`<div class="lk">＋${esc(x.link)}</div>`:''}${x.spec&&x.spec.length?`<button type="button" class="btn small specbtn" data-svspec="${esc(x.id)}" aria-expanded="${SVOPEN.has(x.id)}">${SVOPEN.has(x.id)?'▾':'▸'} Exhaust 需求 ${x.spec.length}</button>`:`<button type="button" class="btn small specbtn" data-spadd="${esc(x.id)}">＋ Exhaust 需求</button>`}</td>
+    <td><button class="pt" data-svq="${esc(x.tool)}" style="font-weight:600">${esc(x.tool)}</button>${x.auto?`<div class="lk" style="color:${x.done?'var(--ok)':'var(--warn,#b7791f)'}">裝機 100%${x.auto.hook?' '+md(x.auto.hook):''}${x.done?` · 送氣完成${x.auto.gas?' '+md(x.auto.gas):''}`:' · 待送氣'}</div>`:''}<button type="button" class="lk svmc" data-svedit="${esc(x.id)}" title="點一下修改 MICAP">MICAP ${x.micap?esc(x.micap):'＋'}</button>${x.link?`<div class="lk">＋${esc(x.link)}</div>`:''}${x.spec&&x.spec.length?`<button type="button" class="btn small specbtn" data-svspec="${esc(x.id)}" aria-expanded="${SVOPEN.has(x.id)}">${SVOPEN.has(x.id)?'▾':'▸'} Exhaust 需求 ${x.spec.length}</button>`:`<button type="button" class="btn small specbtn" data-spadd="${esc(x.id)}">＋ Exhaust 需求</button>`}${PLANT==='TL'&&x.drain&&x.drain.length?`<button type="button" class="btn small specbtn drbtn" data-svdrain="${esc(x.id)}" aria-expanded="${DROPEN.has(x.id)}">${DROPEN.has(x.id)?'▾':'▸'} Drain 需求 ${x.drain.length}</button>`:''}</td>
     <td class="d">${esc(x.floor||'—')}</td><td class="d">${x.svy?md(x.svy):'—'}</td><td class="d">${x.odd?md(x.odd):'—'}</td><td class="d">${x.on?md(x.on):esc(x.onText||'—')}${x.on&&x.onText?`<div class="lk">${esc(x.onText)}</div>`:''}${onFlag(x)}</td><td class="d">${svyWork(x)}</td>
     <td>${esc(x.gd||'')}</td><td>${esc(x.vendor||'')}</td><td>${svyProg(x)}</td>
-    <td class="acts"><button class="btn small" data-svedit="${esc(x.id)}">修改</button> <button class="btn small danger" data-svdel="${esc(x.id)}">刪除</button><div class="src" data-svmsg="${esc(x.id)}"></div></td></tr>${SPECED&&SPECED.id===x.id?`<tr class="specrow"><td colspan="11">${specEditor()}</td></tr>`:x.spec&&x.spec.length&&SVOPEN.has(x.id)?`<tr class="specrow"><td colspan="11"><div class="row" style="gap:10px;margin-bottom:6px"><span class="src">${esc([x.area,x.loc,x.floor,x.src].filter(Boolean).join(' · '))}</span><button type="button" class="btn small" data-spedit="${esc(x.id)}">編輯 Exhaust 需求</button></div>${specTable(x.spec)}</td></tr>`:''}`;
+    <td class="acts"><button class="btn small" data-svedit="${esc(x.id)}">修改</button> <button class="btn small danger" data-svdel="${esc(x.id)}">刪除</button><div class="src" data-svmsg="${esc(x.id)}"></div></td></tr>${SPECED&&SPECED.id===x.id?`<tr class="specrow"><td colspan="11">${specEditor()}</td></tr>`:x.spec&&x.spec.length&&SVOPEN.has(x.id)?`<tr class="specrow"><td colspan="11"><div class="row" style="gap:10px;margin-bottom:6px"><span class="src">${esc([x.area,x.loc,x.floor,x.src].filter(Boolean).join(' · '))}</span><button type="button" class="btn small" data-spedit="${esc(x.id)}">編輯 Exhaust 需求</button></div>${specTable(x.spec)}</td></tr>`:''}${PLANT==='TL'&&x.drain&&x.drain.length&&DROPEN.has(x.id)?`<tr class="specrow"><td colspan="11"><div class="src" style="margin-bottom:6px">Drain 需求 · ${esc(x.src||'')}</div>${drainTable(x.drain)}</td></tr>`:''}`;
   const open=all.filter(x=>!x.done&&!x.wgas),wg=all.filter(x=>x.wgas).length,soon=open.filter(x=>x.on&&x.on>=todayStr()&&x.on<=addDays(todayStr(),7)).length,late=open.filter(x=>x.on&&x.on<todayStr()).length;
   $('svyView').innerHTML=`<div class="jobs"><div class="dayrow"><h2>機台會勘紀錄 <span class="count">${all.length} 筆 · 未完成 ${open.length}${wg?` · 待送氣 ${wg}`:''}${soon?` · 7 天內 ON ${soon}`:''}${late?` · 已過 ON ${late}`:''}</span></h2>
    <div class="filters" role="group" aria-label="會勘篩選">${[['open','未完成'],['gas','待送氣'],['done','已完成'],['all','全部']].map(([k,v])=>`<button type="button" data-svf="${k}" aria-pressed="${f===k}">${v}</button>`).join('')}</div></div>
@@ -1009,7 +1025,7 @@ function parseTums(wb,fname){const ws=wb.Sheets['facility_exhaust'];if(!ws)throw
   if(!micap){const m=String(fname||'').match(/(?:^|[_\-\s])(\d{7})(?:[_\-\s.]|$)/);if(m)micap=m[1]}
   const mf=fc.find(x=>/Mainframe/i.test(x.Module_Type))||fc[0];const floor=mf?String(mf.Floor||''):'';
   if(!spec.length)throw new Error('找不到 Exhaust 派點資料');
-  return {tool:tool.toUpperCase(),micap,svy,floor,area:bd.Fab?String(bd.Fab):'',spec}}
+  return {tool:tool.toUpperCase(),micap,svy,floor,area:bd.Fab?String(bd.Fab):'',spec,drain:parseDrains(wb)}}
 let TUMS=null,MLIST=null;
 // 機台清單（例如 機台.xlsx：CALM／MICAP、Tool ID…）：沒有的機台新增到會勘紀錄
 function parseMList(wb){const out=[];for(const name of wb.SheetNames){const A=XLSX.utils.sheet_to_json(wb.Sheets[name],{header:1,raw:true,defval:null});
@@ -1032,7 +1048,7 @@ $('svyView').addEventListener('change',async e=>{if(e.target.id!=='tumsFile'||!e
   try{await loadXLSX();const wb=XLSX.read(await f.arrayBuffer(),{type:'array',cellDates:true});TUMS={...parseTums(wb,f.name),file:f.name};const ex=svyMatch(TUMS);
     pv.innerHTML=`<div class="jform" style="margin-top:8px"><h3 style="margin:0">匯入預覽：${esc(TUMS.tool||'（檔案裡沒有機台名稱，請在下面填寫）')}${TUMS.micap?' · MICAP '+esc(TUMS.micap):''}</h3>
       <div class="fields"><label class="f">機台名稱<input id="tm_tool" value="${esc(ex?ex.tool:TUMS.tool)}" style="font-family:var(--mono)"></label><label class="f">樓層<input id="tm_floor" value="${esc(ex&&ex.floor||TUMS.floor)}"></label><label class="f">會勘日期<input type="date" id="tm_svy" value="${esc(ex&&ex.svy||TUMS.svy)}"></label><label class="f">ODD<input type="date" id="tm_odd" value="${esc(ex&&ex.odd||'')}"></label>${PLANT==='TL'?`<input type="hidden" id="tm_grp" value="${esc(ex&&ex.grp||'')}">`:`<label class="f">分區<input id="tm_grp" value="${esc(ex&&ex.grp||TUMS.floor)}"></label>`}</div>
-      <div class="src">${esc(specSummary(TUMS.spec))}${ex?`　<b>已有這台的會勘紀錄（${esc(ex.tool)}），匯入會更新它的 Exhaust 規格</b>${TUMS.tool&&tkey(ex.tool)!==tkey(TUMS.tool)?`<br><span style="color:var(--bad)">注意：紀錄上的機台名稱是 ${esc(ex.tool)}，檔案裡是 ${esc(TUMS.tool)}，名稱不會被改掉</span>`:''}`:''}</div>${specTable(TUMS.spec)}
+      <div class="src">${esc(specSummary(TUMS.spec))}${PLANT==='TL'?`　·　Drain ${TUMS.drain&&TUMS.drain.length?TUMS.drain.length+' 個接點（'+[...new Set(TUMS.drain.map(r=>r.cat))].map(esc).join('、')+'）':'無'}`:''}${ex?`　<b>已有這台的會勘紀錄（${esc(ex.tool)}），匯入會更新它的 Exhaust 規格</b>${TUMS.tool&&tkey(ex.tool)!==tkey(TUMS.tool)?`<br><span style="color:var(--bad)">注意：紀錄上的機台名稱是 ${esc(ex.tool)}，檔案裡是 ${esc(TUMS.tool)}，名稱不會被改掉</span>`:''}`:''}</div>${specTable(TUMS.spec)}
       <div class="row"><button type="button" class="btn primary" data-tumsok>${ex?'更新會勘紀錄':'加入會勘紀錄'}</button><button type="button" class="btn" data-tumscancel>取消</button><span class="src" id="tumsMsg"></span></div></div>`}
   catch(err){pv.innerHTML=`<span class="src" style="color:var(--bad)">讀取失敗：${esc(err.message)}</span>`}e.target.value=''});
 $('svyView').addEventListener('click',async e=>{
@@ -1050,6 +1066,7 @@ $('svyView').addEventListener('click',async e=>{
     const sv=e.target.closest('[data-spsave]');if(sv){sv.disabled=true;const id=SPECED.id;const rows=SPECED.rows.filter(r=>SPK.some(([k])=>String(r[k]||'').trim()));
       try{const r=await call('api/survey/'+id,'PATCH',{spec:rows});SVPEND[id]={v:r.item,t:Date.now()};SVY=svApply(SVY);SPECED=null;SVOPEN.add(id);renderSvy();const m=document.querySelector(`[data-svmsg="${CSS.escape(id)}"]`);if(m)m.textContent='Exhaust 需求已儲存'}
       catch(err){sv.disabled=false;$('spMsg').textContent='儲存失敗：'+err.message}return}}
+  const dr=e.target.closest('[data-svdrain]');if(dr){const id=dr.dataset.svdrain;if(DROPEN.has(id))DROPEN.delete(id);else DROPEN.add(id);renderSvy();return}
   const sp=e.target.closest('[data-svspec]');if(sp){const id=sp.dataset.svspec;if(SVOPEN.has(id))SVOPEN.delete(id);else SVOPEN.add(id);renderSvy();return}
   if(e.target.closest('[data-tumscancel]')){TUMS=null;MLIST=null;$('tumsPrev').innerHTML='';return}
   const mo=e.target.closest('[data-mlok]');if(mo&&MLIST){mo.disabled=true;const grp=($('ml_grp')||{}).value||'';const nw=MLIST.filter(x=>!x.ex&&(x.tool||x.micap));
@@ -1057,11 +1074,11 @@ $('svyView').addEventListener('click',async e=>{
       const m=$('tumsPrev');if(m)m.innerHTML=`<span class="src">已新增 ${(r.items||[]).length} 台機台</span>`}
     catch(err){mo.disabled=false;$('tumsMsg').textContent=err.message}return}
   const tk=e.target.closest('[data-tumsok]');if(tk&&TUMS){tk.disabled=true;const ex=svyMatch(TUMS);
-    const body={tool:($('tm_tool').value||'').trim()||TUMS.tool||TUMS.micap,micap:TUMS.micap,area:TUMS.area,floor:$('tm_floor').value,spec:TUMS.spec,src:'TUMS：'+TUMS.file,svy:$('tm_svy').value,odd:$('tm_odd').value,grp:$('tm_grp').value};
+    const body={tool:($('tm_tool').value||'').trim()||TUMS.tool||TUMS.micap,micap:TUMS.micap,area:TUMS.area,floor:$('tm_floor').value,spec:TUMS.spec,...(PLANT==='TL'?{drain:TUMS.drain||[]}:{}),src:'TUMS：'+TUMS.file,svy:$('tm_svy').value,odd:$('tm_odd').value,grp:$('tm_grp').value};
     // 同一台（同機台名稱或同 MICAP）若有重複的紀錄，規格一起更新
     const dups=ex?SVY.filter(x=>x.id!==ex.id&&((TUMS.micap&&x.micap===TUMS.micap)||tkey(x.tool)===tkey(body.tool))):[];
     try{const r=ex?await call('api/survey/'+ex.id,'PATCH',body):await call('api/survey','POST',body);SVPEND[r.item.id]={v:r.item,t:Date.now()};
-      for(const d of dups){try{const rr=await call('api/survey/'+d.id,'PATCH',{tool:body.tool,micap:body.micap,area:body.area,spec:body.spec,src:body.src,floor:body.floor||d.floor});SVPEND[rr.item.id]={v:rr.item,t:Date.now()}}catch(_){}}
+      for(const d of dups){try{const rr=await call('api/survey/'+d.id,'PATCH',{tool:body.tool,micap:body.micap,area:body.area,spec:body.spec,...(body.drain?{drain:body.drain}:{}),src:body.src,floor:body.floor||d.floor});SVPEND[rr.item.id]={v:rr.item,t:Date.now()}}catch(_){}}
       SVY=svApply(SVY);SVOPEN.add(r.item.id);TUMS=null;state.svyF='all';renderSvy();
       const m=document.querySelector(`[data-svmsg="${CSS.escape(r.item.id)}"]`);if(m)m.textContent=ex?'已更新 Exhaust 規格':'已加入'}
     catch(err){tk.disabled=false;$('tumsMsg').textContent=err.message}return}
