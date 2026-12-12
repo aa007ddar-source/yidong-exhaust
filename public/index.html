@@ -939,7 +939,10 @@ async function svSched(id){const x=SVY.find(y=>y.id===id);const d=$('svSchD').va
   catch(err){m.textContent=err.message}}
 function renderSvy(){if(!SVF)SVF=blankSvy();const f=state.svyF;
   const all=SVY.map(x=>{const a=svyAuto(x);return a==null?x:a.gas!=null?{...x,done:true,auto:a}:{...x,wgas:true,auto:a}}).sort((x,y)=>(x.on||x.odd||x.svy||'9999').localeCompare(y.on||y.odd||y.svy||'9999')||x.tool.localeCompare(y.tool));
-  const list=f==='open'?all.filter(x=>!x.done&&!x.wgas):f==='gas'?all.filter(x=>x.wgas):f==='done'?all.filter(x=>x.done):all;
+  // 搜尋：機台、MICAP、併案、樓層、廠商、備註、GD；有輸入時不分狀態全部搜
+  const sq=String(state.svyQ||'').trim().toUpperCase().replace(/\s+/g,'');
+  const hit=x=>[x.tool,x.micap,x.link,x.floor,x.vendor,x.note,x.gd,x.onText,(x.spec||[]).map(r=>r.pt).join(' ')].join(' ').toUpperCase().replace(/\s+/g,'').includes(sq);
+  const list=sq?all.filter(hit):f==='open'?all.filter(x=>!x.done&&!x.wgas):f==='gas'?all.filter(x=>x.wgas):f==='done'?all.filter(x=>x.done):all;
   // 銅鑼廠目前不分區：全部放同一張表
   const NOGRP=PLANT==='TL';const gk=x=>NOGRP?'':(x.grp||'其他');
   const order=['A3','A1/A2'];const grps=[...new Set(list.map(gk))].sort((a,b)=>((order.indexOf(a)+1||99)-(order.indexOf(b)+1||99))||a.localeCompare(b));
@@ -951,6 +954,7 @@ function renderSvy(){if(!SVF)SVF=blankSvy();const f=state.svyF;
   const open=all.filter(x=>!x.done&&!x.wgas),wg=all.filter(x=>x.wgas).length,soon=open.filter(x=>x.on&&x.on>=todayStr()&&x.on<=addDays(todayStr(),7)).length,late=open.filter(x=>x.on&&x.on<todayStr()).length;
   $('svyView').innerHTML=`<div class="jobs"><div class="dayrow"><h2>機台會勘紀錄 <span class="count">${all.length} 筆 · 未完成 ${open.length}${wg?` · 待送氣 ${wg}`:''}${soon?` · 7 天內 ON ${soon}`:''}${late?` · 已過 ON ${late}`:''}</span></h2>
    <div class="filters" role="group" aria-label="會勘篩選">${[['open','未完成'],['gas','待送氣'],['done','已完成'],['all','全部']].map(([k,v])=>`<button type="button" data-svf="${k}" aria-pressed="${f===k}">${v}</button>`).join('')}</div></div>
+   <div class="row" style="gap:8px;margin:0 0 10px"><input id="svQ" type="search" value="${esc(state.svyQ||'')}" placeholder="搜尋機台、MICAP、併案、廠商、備註、派點" style="flex:1;max-width:420px">${sq?`<span class="src">找到 ${list.length} 筆（不分狀態）</span>`:''}</div>
    <div class="tumsbox"><label class="btn small primary" style="cursor:pointer">匯入 TUMS Excel<input type="file" id="tumsFile" hidden accept=".xlsx,.xls"></label><label class="btn small" style="cursor:pointer">匯入機台清單<input type="file" id="mlistFile" hidden accept=".xlsx,.xls"></label><span class="src">讀取 facility_exhaust 頁：A 欄派點、C 欄最下面機台名稱、Function_Type 欄最下面 MICAP 與上方系統名稱，Exhaust 規格一起帶入</span><div id="tumsPrev"></div></div>
    <div class="vleg"><span>廠商管徑：</span>${VENDORS.map(([v,d])=>`<span><b>${v}</b> ${d}</span>`).join('')}</div>
    ${list.length?grps.map(g=>{const L=list.filter(x=>gk(x)===g);return `<section>${NOGRP?'':`<h3 class="subh">${esc(g)} <span class="count">${L.length} 筆</span></h3>`}<div class="tbl svtbl"><table><colgroup><col style="width:52px"><col style="width:170px"><col style="width:52px"><col style="width:64px"><col style="width:64px"><col style="width:110px"><col style="width:120px"><col style="width:120px"><col style="width:70px"><col><col style="width:130px"></colgroup><thead><tr><th>完成</th><th>機台</th><th>樓層</th><th>會勘</th><th>ODD</th><th>ON</th><th>施工</th><th>GD／N2 LP</th><th>廠商</th><th>備註</th><th></th></tr></thead><tbody>${L.map(row).join('')}</tbody></table></div></section>`}).join(''):`<div class="empty">${all.length?'沒有符合的紀錄。':'還沒有會勘紀錄，可以在下方新增。'}</div>`}
@@ -978,7 +982,8 @@ function renderSvy(){if(!SVF)SVF=blankSvy();const f=state.svyF;
     <datalist id="jfTools2">${D.appr.filter(a=>!a.old).map(a=>`<option value="${esc(a.t)}">`).join('')}</datalist>
     <div class="row"><button type="submit" class="btn primary">${SVF.id?'儲存修改':'新增紀錄'}</button>${SVF.id?'<button type="button" class="btn" data-svcancel>取消修改</button>':''}<span class="src" id="svMsg"></span></div>
    </form></div>`}
-$('svyView').addEventListener('input',e=>{const d=e.target.dataset;if(SPECED&&d.spi!=null){SPECED.rows[+d.spi][d.spk]=e.target.value;const m=$('spMsg');if(m&&['flow','sys','unit','size','mat'].includes(d.spk))m.textContent=specSummary(SPECED.rows)+'　備註：'+specNote(SPECED.rows);return}const m=e.target.id.match(/^sv_(\w+)$/);if(m)SVF[m[1]]=e.target.value});
+$('svyView').addEventListener('compositionend',e=>{if(e.target.id==='svQ')e.target.dispatchEvent(new Event('input',{bubbles:true}))});
+$('svyView').addEventListener('input',e=>{if(e.target.id==='svQ'){if(e.isComposing)return;state.svyQ=e.target.value;const pos=e.target.selectionStart;renderSvy();const n=$('svQ');n.focus();try{n.setSelectionRange(pos,pos)}catch(_){}return}const d=e.target.dataset;if(SPECED&&d.spi!=null){SPECED.rows[+d.spi][d.spk]=e.target.value;const m=$('spMsg');if(m&&['flow','sys','unit','size','mat'].includes(d.spk))m.textContent=specSummary(SPECED.rows)+'　備註：'+specNote(SPECED.rows);return}const m=e.target.id.match(/^sv_(\w+)$/);if(m)SVF[m[1]]=e.target.value});
 $('svyView').addEventListener('change',async e=>{const id=e.target.dataset.svdone;if(!id)return;const done=e.target.checked;e.target.disabled=true;
   try{const r=await call('api/survey/'+id,'PATCH',{done});SVPEND[id]={v:r.item,t:Date.now()};SVY=svApply(SVY);render()}
   catch(err){e.target.disabled=false;e.target.checked=!done;const m=document.querySelector(`[data-svmsg="${CSS.escape(id)}"]`);if(m)m.textContent=err.message}});
