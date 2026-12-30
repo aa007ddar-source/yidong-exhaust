@@ -763,11 +763,12 @@ const viewOfHash=()=>({'#jobs':'jobs','#iso':'iso','#survey':'survey','#cal':'ca
 state.view=viewOfHash();state.isoF='all';
 state.day=todayStr();
 let WHO='';try{WHO=localStorage.getItem('exq-who')||''}catch(e){}
-const KIND={hook:'裝機',dehook:'拆機',gas:'送氣'};const KDONE={hook:'已裝機',dehook:'已拆機',gas:'已送氣',labor:'已完成'};
+// 銅鑼 Drain 不用送氣
+const KIND=DRP?{hook:'裝機',dehook:'拆機'}:{hook:'裝機',dehook:'拆機',gas:'送氣'};const KDONE={hook:'已裝機',dehook:'已拆機',gas:'已送氣',labor:'已完成'};
 const crewOf=v=>String(v||'').split(/[、,，\s]+/).map(x=>x.trim()).filter(Boolean);
 const crewAt=(j,d)=>((j.crewd||{})[d])||(j.crew&&DAYS(j).length===1?j.crew:[]);
 const ITEMS=['高架作業','動火作業','高架地板','天花板作業','有機溶劑作業'];
-const blankForm=(o={})=>({plant:PLANT,crew:'',work:'',labor:'',kind:'gas',tool:'',apprId:'',date:'',time:'',note:'',pts:null,area:'',floor:'',col:'',vendor:'',items:new Set(),...o});
+const blankForm=(o={})=>({plant:PLANT,crew:'',work:'',labor:'',kind:DRP?'hook':'gas',tool:'',apprId:'',date:'',time:'',note:'',pts:null,area:'',floor:'',col:'',vendor:'',items:new Set(),...o});
 let FORM=blankForm();
 function findAppr(tool){const k=norm(tool);const c=D.appr.filter(a=>a.T===k);return c.find(a=>!a.old)||c[0]||null}
 function applyJobPending(list){const now=Date.now();const m=new Map(list.map(j=>[j.id,j]));
@@ -935,7 +936,7 @@ const blankSvy=(o={})=>({id:'',grp:'',floor:'',tool:'',link:'',svy:'',odd:'',on:
 // 流程：未完成 →（裝機 100%）待送氣 →（送氣 100%）已完成
 function svyAuto(x){if(x.done)return null;const ks=[x.tool,...String(x.link||'').split(/[、,，\s]+/)].filter(Boolean).map(tkey);
   const fin=k=>JOBS.filter(j=>(j.kind||'gas')===k&&ks.includes(tkey(j.tool))&&pctNow(j)===100).map(j=>String(j.doneAt||DAYS(j)[DAYS(j).length-1]||'').slice(0,10)).sort().pop();
-  const h=fin('hook');if(h==null)return null;const g=fin('gas');return {hook:h,gas:g==null?null:g}}
+  const h=fin('hook');if(h==null)return null;if(DRP)return {hook:h,gas:h,nogas:true};const g=fin('gas');return {hook:h,gas:g==null?null:g}}
 // 會勘紀錄的「施工」欄：取每日施工的裝機排程（起始日～完工日／預計完工日）
 function svyWork(x){const ks=[x.tool,...String(x.link||'').split(/[、,，\s]+/)].filter(Boolean).map(tkey);
   const J=JOBS.filter(j=>(j.kind||'gas')==='hook'&&ks.includes(tkey(j.tool)));
@@ -950,7 +951,7 @@ let SV_SCHED=null;
 function svyProg(x){const ks=[x.tool,...String(x.link||'').split(/[、,，\s]+/)].filter(Boolean).map(tkey);
   const p=k=>{const J=JOBS.filter(j=>(j.kind||'gas')===k&&ks.includes(tkey(j.tool)));if(!J.length)return null;return Math.min(...J.map(j=>pctNow(j)??0))};
   const one=(lb,v)=>`<span class="svp${v===100?' ok':v==null?' svna':''}">${lb} ${v==null?'未排':v+'%'}</span>`;
-  return `<div class="svps">${one('裝機',p('hook'))}${one('送氣',p('gas'))}</div>`}
+  return `<div class="svps">${one('裝機',p('hook'))}${DRP?'':one('送氣',p('gas'))}</div>`}
 async function svSched(id){const x=SVY.find(y=>y.id===id);const d=$('svSchD').value;const m=$('svSchMsg');if(!x||!/^\d{4}-\d{2}-\d{2}$/.test(d)){m.textContent='請選日期';return}m.textContent='儲存中…';
   const ks=[x.tool,...String(x.link||'').split(/[、,，\s]+/)].filter(Boolean).map(tkey);const j=JOBS.find(j=>(j.kind||'gas')==='hook'&&tkey(j.tool)===tkey(x.tool))||JOBS.find(j=>(j.kind||'gas')==='hook'&&ks.includes(tkey(j.tool)));
   try{let r;if(j){if(DAYS(j).includes(d)){m.textContent='這天已經有排了';return}r=await call('api/jobs/'+j.id,'PATCH',{days:[...DAYS(j),d].sort()})}
@@ -967,13 +968,13 @@ function renderSvy(){if(!SVF)SVF=blankSvy();const f=state.svyF;
   const NOGRP=TLX;const gk=x=>NOGRP?'':(x.grp||'其他');
   const order=['A3','A1/A2'];const grps=[...new Set(list.map(gk))].sort((a,b)=>((order.indexOf(a)+1||99)-(order.indexOf(b)+1||99))||a.localeCompare(b));
   const row=x=>`<tr class="${x.done?'done':''}"><td><input type="checkbox" data-svdone="${esc(x.id)}"${x.done?' checked':''}${x.auto&&x.done?' disabled title="依每日施工進度自動判斷"':''} aria-label="完成" style="width:18px;height:18px;accent-color:var(--accent)"></td>
-    <td><button class="pt" data-svq="${esc(x.tool)}" style="font-weight:600">${esc(x.tool)}</button>${x.auto?`<div class="lk" style="color:${x.done?'var(--ok)':'var(--warn,#b7791f)'}">裝機 100%${x.auto.hook?' '+md(x.auto.hook):''}${x.done?` · 送氣完成${x.auto.gas?' '+md(x.auto.gas):''}`:' · 待送氣'}</div>`:''}<button type="button" class="lk svmc" data-svedit="${esc(x.id)}" title="點一下修改 MICAP">MICAP ${x.micap?esc(x.micap):'＋'}</button>${x.link?`<div class="lk">＋${esc(x.link)}</div>`:''}${DRP?(x.drain&&x.drain.length?`<button type="button" class="btn small specbtn" data-svspec="${esc(x.id)}" aria-expanded="${SVOPEN.has(x.id)}">${SVOPEN.has(x.id)?'▾':'▸'} Drain 需求 ${x.drain.length}</button>`:'<div class="lk">尚無 Drain 需求（匯入 TUMS）</div>'):x.spec&&x.spec.length?`<button type="button" class="btn small specbtn" data-svspec="${esc(x.id)}" aria-expanded="${SVOPEN.has(x.id)}">${SVOPEN.has(x.id)?'▾':'▸'} Exhaust 需求 ${x.spec.length}</button>`:`<button type="button" class="btn small specbtn" data-spadd="${esc(x.id)}">＋ Exhaust 需求</button>`}</td>
+    <td><button class="pt" data-svq="${esc(x.tool)}" style="font-weight:600">${esc(x.tool)}</button>${x.auto?`<div class="lk" style="color:${x.done?'var(--ok)':'var(--warn,#b7791f)'}">裝機 100%${x.auto.hook?' '+md(x.auto.hook):''}${x.auto.nogas?' · 完成':x.done?` · 送氣完成${x.auto.gas?' '+md(x.auto.gas):''}`:' · 待送氣'}</div>`:''}<button type="button" class="lk svmc" data-svedit="${esc(x.id)}" title="點一下修改 MICAP">MICAP ${x.micap?esc(x.micap):'＋'}</button>${x.link?`<div class="lk">＋${esc(x.link)}</div>`:''}${DRP?(x.drain&&x.drain.length?`<button type="button" class="btn small specbtn" data-svspec="${esc(x.id)}" aria-expanded="${SVOPEN.has(x.id)}">${SVOPEN.has(x.id)?'▾':'▸'} Drain 需求 ${x.drain.length}</button>`:'<div class="lk">尚無 Drain 需求（匯入 TUMS）</div>'):x.spec&&x.spec.length?`<button type="button" class="btn small specbtn" data-svspec="${esc(x.id)}" aria-expanded="${SVOPEN.has(x.id)}">${SVOPEN.has(x.id)?'▾':'▸'} Exhaust 需求 ${x.spec.length}</button>`:`<button type="button" class="btn small specbtn" data-spadd="${esc(x.id)}">＋ Exhaust 需求</button>`}</td>
     <td class="d">${esc(x.floor||'—')}</td><td class="d">${x.svy?md(x.svy):'—'}</td><td class="d">${x.odd?md(x.odd):'—'}</td><td class="d">${x.on?md(x.on):esc(x.onText||'—')}${x.on&&x.onText?`<div class="lk">${esc(x.onText)}</div>`:''}${onFlag(x)}</td><td class="d">${svyWork(x)}</td>
     <td>${esc(x.gd||'')}</td><td>${esc(x.vendor||'')}</td><td>${svyProg(x)}</td>
     <td class="acts"><button class="btn small" data-svedit="${esc(x.id)}">修改</button> <button class="btn small danger" data-svdel="${esc(x.id)}">刪除</button><div class="src" data-svmsg="${esc(x.id)}"></div></td></tr>${SPECED&&SPECED.id===x.id?`<tr class="specrow"><td colspan="11">${specEditor()}</td></tr>`:DRP?(x.drain&&x.drain.length&&SVOPEN.has(x.id)?`<tr class="specrow"><td colspan="11"><div class="src" style="margin-bottom:6px">${esc([x.area,x.floor,x.src].filter(Boolean).join(' · '))}</div>${drainTable(x.drain)}</td></tr>`:''):x.spec&&x.spec.length&&SVOPEN.has(x.id)?`<tr class="specrow"><td colspan="11"><div class="row" style="gap:10px;margin-bottom:6px"><span class="src">${esc([x.area,x.loc,x.floor,x.src].filter(Boolean).join(' · '))}</span><button type="button" class="btn small" data-spedit="${esc(x.id)}">編輯 Exhaust 需求</button></div>${specTable(x.spec)}</td></tr>`:''}`;
   const open=all.filter(x=>!x.done&&!x.wgas),wg=all.filter(x=>x.wgas).length,soon=open.filter(x=>x.on&&x.on>=todayStr()&&x.on<=addDays(todayStr(),7)).length,late=open.filter(x=>x.on&&x.on<todayStr()).length;
   $('svyView').innerHTML=`<div class="jobs"><div class="dayrow"><h2>機台會勘紀錄 <span class="count">${all.length} 筆 · 未完成 ${open.length}${wg?` · 待送氣 ${wg}`:''}${soon?` · 7 天內 ON ${soon}`:''}${late?` · 已過 ON ${late}`:''}</span></h2>
-   <div class="filters" role="group" aria-label="會勘篩選">${[['open','未完成'],['gas','待送氣'],['done','已完成'],['all','全部']].map(([k,v])=>`<button type="button" data-svf="${k}" aria-pressed="${f===k}">${v}</button>`).join('')}</div></div>
+   <div class="filters" role="group" aria-label="會勘篩選">${(DRP?[['open','未完成'],['done','已完成'],['all','全部']]:[['open','未完成'],['gas','待送氣'],['done','已完成'],['all','全部']]).map(([k,v])=>`<button type="button" data-svf="${k}" aria-pressed="${f===k}">${v}</button>`).join('')}</div></div>
    <div class="row" style="gap:8px;margin:0 0 10px"><input id="svQ" type="search" value="${esc(state.svyQ||'')}" placeholder="搜尋機台、MICAP、併案、廠商、備註、派點" style="flex:1;max-width:420px">${sq?`<span class="src">找到 ${list.length} 筆（不分狀態）</span>`:''}</div>
    <div class="tumsbox"><label class="btn small primary" style="cursor:pointer">匯入 TUMS Excel<input type="file" id="tumsFile" hidden accept=".xlsx,.xls"></label><label class="btn small" style="cursor:pointer">匯入機台清單<input type="file" id="mlistFile" hidden accept=".xlsx,.xls"></label><span class="src">${DRP?'讀取 facility_drains 頁：派點、Drain 類別、化學品、流量、溫度、管徑、TPOC 一起帶入；機台名稱與 MICAP 同 Exhaust 的讀法':'讀取 facility_exhaust 頁：A 欄派點、C 欄最下面機台名稱、Function_Type 欄最下面 MICAP 與上方系統名稱，Exhaust 規格一起帶入'}</span><div id="tumsPrev"></div></div>
    <div class="vleg"><span>廠商管徑：</span>${VENDORS.map(([v,d])=>`<span><b>${v}</b> ${d}</span>`).join('')}</div>
@@ -1272,7 +1273,7 @@ function waitGas(){const m=new Map();
   const out=[];for(const o of m.values()){const G=JOBS.filter(j=>(j.kind||'gas')==='gas'&&tkey(j.tool)===o.k);if(G.some(j=>pctNow(j)===100))continue;
     o.gas=G.sort((x,y)=>DAYS(x)[0].localeCompare(DAYS(y)[0]))[0]||null;out.push(o)}
   return out.sort((x,y)=>(x.gas?1:0)-(y.gas?1:0)||x.fin.localeCompare(y.fin))}
-function waitGasHtml(){const L=waitGas();if(!L.length)return '';const ns=L.filter(o=>!o.gas).length;
+function waitGasHtml(){if(DRP)return '';const L=waitGas();if(!L.length)return '';const ns=L.filter(o=>!o.gas).length;
   return `<details class="odday wgas" ${WG_OPEN?'open':''}><summary><b>裝機完成・待送氣</b><span class="count">${L.length} 台${ns?` · 未排送氣 ${ns}`:''}（點機台排送氣日期）</span></summary><div class="wglist">${L.map(o=>{const a=findAppr(o.t);const loc=[o.hook.area||(a&&a.a)||'',o.hook.floor].filter(Boolean).join(' · ');
     const ed=WG_EDIT===o.k;return `<div class="wgi${ed?' on':''}"><button type="button" class="pt" data-wg="${esc(o.k)}">${esc(o.t)}</button><span class="src">裝機完工 ${md(o.fin)}${loc?' · '+esc(loc):''}</span>
       <span class="${o.gas?'wgs ok':'wgs'}">${o.gas?`送氣排定 ${md(DAYS(o.gas)[0])}${pctNow(o.gas)?` · ${pctNow(o.gas)}%`:''}`:'未排送氣'}</span>
