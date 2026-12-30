@@ -460,7 +460,7 @@ function prepare(){
   });
   const bm=D.meta&&D.meta.book||{};
   const bks=Object.keys(bm).sort();const bd=bks.map(k=>bm[k]&&bm[k].date?`${k} ${bm[k].date.slice(0,10)}`:'').filter(Boolean).join('、');
-  $('srcline').textContent=PLANT==='F16'?`核准 ${D.appr.length} 張 × A1／A2 Take off book（${bd?'更新：'+bd:'2026/10/28 版'}）`
+  $('srcline').textContent=DRP?'Drain 施工（不需核准點位、不需送氣）':PLANT==='F16'?`核准 ${D.appr.length} 張 × A1／A2 Take off book（${bd?'更新：'+bd:'2026/10/28 版'}）`
     :`核准 ${D.appr.length} 張 · ${D.book.length?`族譜 ${bks.join('／')||''}${bd?'（更新：'+bd+'）':''}`:'尚未上傳族譜'}`;
   const ars=[...new Set(D.appr.map(areaOf))].filter(x=>x!=='其他').sort();if(state.area!=='all'&&!ars.includes(state.area))state.area='all';
   $('areaBtns').innerHTML=ars.map(x=>`<button type="button" data-area="${esc(x)}" aria-pressed="${state.area===x}">${esc(x)}</button>`).join('');
@@ -787,7 +787,7 @@ function jobCard(j,d){const a=jobAppr(j),kd=j.kind||'gas',ds=DAYS(j),di=d?ds.ind
   <div style="min-width:0"><span class="kind ${kd}">${KIND[kd]}</span>${kd==='labor'?`<b class="who">${esc(j.work||'點工')}</b>${j.labor!=null?` <span class="chip isoc">${j.labor} 工</span>`:''}${j.tool?` <button class="pt" data-goq="${esc(j.tool)}">${esc(j.tool)}</button>`:''}`:`<button class="pt who" data-goq="${esc(j.tool)}">${esc(j.tool)}</button>${a?` <span class="src">${esc(a.mod)} · MICAP ${esc(a.m)}</span>`:' <span class="chip unappr">點位未核准</span>'}`}
 
    ${loc.length?`<div class="where" style="font-family:var(--sans)">${loc.map(esc).join(' · ')}${j.items&&j.items.length?'　'+j.items.map(esc).join('、'):''}</div>`:(j.items&&j.items.length?`<div class="where" style="font-family:var(--sans)">${j.items.map(esc).join('、')}</div>`:'')}
-   ${j.points&&j.points.length?`<div class="pts">${j.points.map(p=>`<span>${esc(p)}</span>`).join('')}</div>`:(a||kd==='labor'?'':`<div class="where" style="font-family:var(--sans);color:var(--bad)">查無核准截圖，請確認核准後再施工</div>`)}${j.note?`<div class="where" style="font-family:var(--sans)">${esc(j.note)}</div>`:''}
+   ${j.points&&j.points.length?`<div class="pts">${j.points.map(p=>`<span>${esc(p)}</span>`).join('')}</div>`:(a||kd==='labor'||DRP?'':`<div class="where" style="font-family:var(--sans);color:var(--bad)">查無核准截圖，請確認核准後再施工</div>`)}${j.note?`<div class="where" style="font-family:var(--sans)">${esc(j.note)}</div>`:''}
    ${kd==='labor'?'':(()=>{const pd=d&&ds.includes(d)?d:ds[ds.length-1];const v=j.done?100:(j.prog||{})[pd];const cur=pctAt(j,pd);
      return `<div class="prog"><span class="src">完成程度${ds.length>1?`（${md(pd)} 累計）`:''}</span><span class="pbar"><i class="${kd}" style="width:${cur||0}%"></i></span><b class="pv">${cur==null?'未填':cur+'%'}</b>
      ${j.done?'':PSTEPS.map(p=>`<button type="button" class="btn small${v===p?' on':''}" data-jprog="${esc(j.id)}" data-d="${pd}" data-p="${p}">${p}%</button>`).join('')}</div>
@@ -837,7 +837,7 @@ function isoFiltLabel(){const f=[];if(state.isoQ)f.push('搜尋「'+state.isoQ+'
 async function isoExport(kind,btn){const R=isoRows();if(!R.length)return;const stamp=todayStr();const fname=`已完工機台_${PLANTS[PLANT].replace(/\s/g,'')}_${stamp}`;
   if(kind==='xlsx'){const old=btn.textContent;btn.disabled=true;btn.textContent='產生中…';try{await loadXLSX();
       const H=['完工日期','機台','棟別','樓層','柱位','廠商','完成人','ISO 張數','樂高張數','圖檔狀態','點位核准'];
-      const ws=XLSX.utils.aoa_to_sheet([H,...R.map(r=>[r.date||'無',r.t,r.area,r.floor,r.col,r.vendor,r.by,r.iso,r.lego,r.st,r.appr])]);ws['!cols']=[12,16,8,10,8,10,10,8,8,14,9].map(w=>({wch:w}));ws['!autofilter']={ref:ws['!ref']};
+      const cut=a=>DRP?a.slice(0,-1):a;const ws=XLSX.utils.aoa_to_sheet([cut(H),...R.map(r=>cut([r.date||'無',r.t,r.area,r.floor,r.col,r.vendor,r.by,r.iso,r.lego,r.st,r.appr]))]);ws['!cols']=[12,16,8,10,8,10,10,8,8,14,9].map(w=>({wch:w}));ws['!autofilter']={ref:ws['!ref']};
       const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'已完工機台');const out=XLSX.write(wb,{bookType:'xlsx',type:'array'});
       const url=URL.createObjectURL(new Blob([out],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));const a=document.createElement('a');a.href=url;a.download=fname+'.xlsx';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),4000)}
     catch(err){alertMsg(err.message)}finally{btn.disabled=false;btn.textContent=old}return}
@@ -845,8 +845,8 @@ async function isoExport(kind,btn){const R=isoRows();if(!R.length)return;const s
   const keys=Object.keys(grp).sort((a,b)=>a==='none'?1:b==='none'?-1:b.localeCompare(a));const fl=isoFiltLabel();
   const miss=R.filter(r=>r.st!=='齊全').length;
   const html=`<div class="phead"><h1>毅東工程Micro施工 · 已完工機台</h1><div>${esc(PLANTS[PLANT])} · 共 ${R.length} 台 · 圖檔齊全 ${R.length-miss} · 待補 ${miss}${fl?' · 條件：'+esc(fl):''} · 匯出 ${stamp.replace(/-/g,'/')}</div></div>
-   ${keys.map(k=>{const L=grp[k];const pd=L.filter(r=>r.st!=='齊全').length;return `<section class="psec"><h2>${k==='none'?'無完工日期':`${+k.slice(0,4)} 年 ${+k.slice(5,7)} 月`}<small>${L.length} 台${pd?` · 待補圖檔 ${pd}`:' · 圖檔齊全'}</small></h2><table><thead><tr><th style="width:5em">完工</th><th>機台</th><th>棟別</th><th>樓層</th><th>柱位</th><th>廠商</th><th class="num" style="width:3.2em">ISO</th><th class="num" style="width:3.2em">樂高</th><th>圖檔</th><th style="width:3.6em">點位</th></tr></thead><tbody>${
-     L.map(r=>`<tr><td>${r.date?r.date.slice(5).replace('-','/'):'—'}</td><td class="mono">${esc(r.t)}</td><td>${esc(r.area)}</td><td>${esc(r.floor)}</td><td>${esc(r.col)}</td><td>${esc(r.vendor)}</td><td class="num">${r.iso||''}</td><td class="num">${r.lego||''}</td><td>${r.st==='齊全'?'齊全':'<b>'+esc(r.st)+'</b>'}</td><td>${r.appr==='已核准'?'核准':'—'}</td></tr>`).join('')}</tbody></table></section>`}).join('')}`;
+   ${keys.map(k=>{const L=grp[k];const pd=L.filter(r=>r.st!=='齊全').length;return `<section class="psec"><h2>${k==='none'?'無完工日期':`${+k.slice(0,4)} 年 ${+k.slice(5,7)} 月`}<small>${L.length} 台${pd?` · 待補圖檔 ${pd}`:' · 圖檔齊全'}</small></h2><table><thead><tr><th style="width:5em">完工</th><th>機台</th><th>棟別</th><th>樓層</th><th>柱位</th><th>廠商</th><th class="num" style="width:3.2em">ISO</th><th class="num" style="width:3.2em">樂高</th><th>圖檔</th>${DRP?'':'<th style="width:3.6em">點位</th>'}</tr></thead><tbody>${
+     L.map(r=>`<tr><td>${r.date?r.date.slice(5).replace('-','/'):'—'}</td><td class="mono">${esc(r.t)}</td><td>${esc(r.area)}</td><td>${esc(r.floor)}</td><td>${esc(r.col)}</td><td>${esc(r.vendor)}</td><td class="num">${r.iso||''}</td><td class="num">${r.lego||''}</td><td>${r.st==='齊全'?'齊全':'<b>'+esc(r.st)+'</b>'}</td>${DRP?'':`<td>${r.appr==='已核准'?'核准':'—'}</td>`}</tr>`).join('')}</tbody></table></section>`}).join('')}`;
   let el=$('printArea');if(!el){el=document.createElement('div');el.id='printArea';document.body.appendChild(el)}el.innerHTML=html;
   const t=document.title;document.title=fname;setTimeout(()=>{window.print();setTimeout(()=>{document.title=t},500)},50)}
 function machBody(m){return `<div class="machbody"><div class="row" style="gap:10px"><button class="btn small" data-goq="${esc(m.t)}">查詢這台機台</button><span class="src">${esc([m.vendor,m.job&&m.job.doneBy?'完成人 '+m.job.doneBy:'',m.job?'完工 '+String(m.job.doneAt||'').slice(0,10):'無裝機排程'].filter(Boolean).join(' · '))}</span></div>
@@ -1320,13 +1320,13 @@ function renderJobs(){
     <label class="f">廠商<input id="jfVendor" value="${esc(FORM.vendor)}" placeholder="毅東"></label>
    </div>
    <div class="f" style="display:grid;gap:6px"><span class="src">作業項目</span><div class="items">${ITEMS.map(t=>`<label><input type="checkbox" data-item="${esc(t)}"${FORM.items.has(t)?' checked':''}> ${esc(t)}</label>`).join('')}</div></div>
-   <div class="f" style="display:grid;gap:6px"><span class="src">${FORM.kind==='gas'?'送氣點位':'施工點位'}</span><div id="jfPts">${ptPicker()}</div></div>`}
+   ${DRP?'':`<div class="f" style="display:grid;gap:6px"><span class="src">${FORM.kind==='gas'?'送氣點位':'施工點位'}</span><div id="jfPts">${ptPicker()}</div></div>`}`}
    <label class="f">備註（選填）<input id="jfNote" value="${esc(FORM.note)}" placeholder="例：切管、配合廠商、需停機"></label>
    <div class="row"><button type="submit" class="btn primary">${FORM.editId?'儲存修改':'新增排程'}</button>${FORM.editId?'<button type="button" class="btn" data-jcancel>取消修改</button>':''}<span class="src" id="jfMsg"></span><span style="flex:1"></span><label class="src">完成人（選填）<input id="whoAmI" value="${esc(WHO)}" style="width:120px;padding:4px 8px;margin-left:6px"></label></div>
   </form></div>`;
 }
 $('jobsView').addEventListener('input',e=>{
-  if(e.target.id==='jfTool'){FORM.tool=e.target.value.trim().toUpperCase();const a=findAppr(FORM.tool);const nid=a?String(a.id):'';if(nid!==FORM.apprId){FORM.apprId=nid;FORM.pts=null;if(a&&!FORM.area){FORM.area=a.a;$('jfArea').value=a.a}$('jfPts').innerHTML=ptPicker()}else if(!a)$('jfPts').innerHTML=ptPicker()}
+  if(e.target.id==='jfTool'){FORM.tool=e.target.value.trim().toUpperCase();const a=findAppr(FORM.tool);const nid=a?String(a.id):'';if(nid!==FORM.apprId){FORM.apprId=nid;FORM.pts=null;if(a&&!FORM.area){FORM.area=a.a;$('jfArea').value=a.a}($('jfPts')||{}).innerHTML=ptPicker()}else if(!a)($('jfPts')||{}).innerHTML=ptPicker()}
   for(const[id,k]of[['jfArea','area'],['jfFloor','floor'],['jfCol','col'],['jfVendor','vendor'],['jfWork','work'],['jfLabor','labor'],['jfCrew','crew']])if(e.target.id===id)FORM[k]=e.target.value.trim();
   if(e.target.dataset.item){if(e.target.checked)FORM.items.add(e.target.dataset.item);else FORM.items.delete(e.target.dataset.item)}
   if(e.target.id==='jfTime')FORM.time=e.target.value;if(e.target.id==='jfNote')FORM.note=e.target.value;if(e.target.id==='jfDate')FORM.date=e.target.value;
@@ -1365,7 +1365,7 @@ $('jobsView').addEventListener('click',async e=>{
   if(e.target.closest('[data-jcancel]')){FORM=blankForm({date:state.day});renderJobs();return}
   const fp=e.target.closest('[data-fplant]');if(fp){FORM.plant=fp.dataset.fplant;FORM.tool='';FORM.apprId='';FORM.pts=null;renderJobs();return}
   const kb=e.target.closest('[data-kind]');if(kb){FORM.kind=kb.dataset.kind;FORM.pts=null;renderJobs();return}
-  const pa=e.target.closest('[data-pkall]');if(pa){const a=D.appr.find(x=>String(x.id)===String(FORM.apprId));if(a){FORM.pts=new Set(pa.dataset.pkall==='1'?a.p.map(p=>EXQ.codeKey(p[0])):[]);$('jfPts').innerHTML=ptPicker()}return}
+  const pa=e.target.closest('[data-pkall]');if(pa){const a=D.appr.find(x=>String(x.id)===String(FORM.apprId));if(a){FORM.pts=new Set(pa.dataset.pkall==='1'?a.p.map(p=>EXQ.codeKey(p[0])):[]);($('jfPts')||{}).innerHTML=ptPicker()}return}
   const gq=e.target.closest('[data-goq]');if(gq){state.view='query';state.q=gq.dataset.goq;$('q').value=state.q;history.replaceState(null,'','#query');save();render();window.scrollTo({top:0});return}
   const del=e.target.closest('[data-jdel]');if(del){const id=del.dataset.jdel;if(del.dataset.confirm!=='1'){del.dataset.confirm='1';del.textContent='再按一次確定刪除';return}
     del.disabled=true;try{const j=JOBS.find(x=>x.id===id);await call('api/jobs/'+id,'DELETE');PEND.jobs[id]={job:null,t:Date.now()};JOBS=applyJobPending(JOBS);
@@ -1393,7 +1393,7 @@ $('jobsView').addEventListener('submit',async e=>{e.preventDefault();const msg=$
       const nj=r.job;if((nj.kind||'gas')==='gas'&&nj.apprId)for(const c of nj.points)PEND.gasp[nj.apprId+'|'+c]={v:'yes',at,job:nj.id,t:Date.now()};prepare()}
     const wasEdit=!!FORM.editId;
     PEND.jobs[r.job.id]={job:r.job,t:Date.now()};JOBS=applyJobPending(JOBS);state.day=FORM.date;FORM=blankForm({kind:FORM.kind,date:FORM.date,vendor:FORM.vendor});updBadge();renderJobs();
-    const m=$('jfMsg');if(m)m.textContent=`${wasEdit?'已修改':'已新增'}：${KIND[r.job.kind]} ${r.job.tool||r.job.work||''}${r.job.kind==='labor'||r.job.apprId?'':'（點位未核准）'}`}
+    const m=$('jfMsg');if(m)m.textContent=`${wasEdit?'已修改':'已新增'}：${KIND[r.job.kind]} ${r.job.tool||r.job.work||''}${r.job.kind==='labor'||r.job.apprId||DRP?'':'（點位未核准）'}`}
   catch(err){msg.textContent=err.message;btn.disabled=false}
 });
 function clearQ(){state.q='';$('q').value='';save();render();window.scrollTo({top:0})}
