@@ -761,6 +761,8 @@ const WD=['日','一','二','三','四','五','六'];
 const dayLabel=d=>{const x=new Date(d+'T00:00:00');return `${x.getMonth()+1}/${x.getDate()}（${WD[x.getDay()]}）`};
 const viewOfHash=()=>({'#jobs':'jobs','#iso':'iso','#survey':'survey','#cal':'cal','#crew':'crew','#files':'files','#query':'query'})[location.hash]||'cal';
 state.view=viewOfHash();state.isoF='all';
+// 銅鑼 Drain 用不到：查詢（核准點位／族譜）、核准截圖與族譜上傳、GD／N2 LP
+if(DRP){document.querySelector('.tabs [data-view="query"]').hidden=true;if(state.view==='query')state.view='cal';const g=document.querySelector('#editPanel .grid2');if(g)g.style.display='none'}
 state.day=todayStr();
 let WHO='';try{WHO=localStorage.getItem('exq-who')||''}catch(e){}
 // 銅鑼 Drain 不用送氣
@@ -849,7 +851,7 @@ async function isoExport(kind,btn){const R=isoRows();if(!R.length)return;const s
      L.map(r=>`<tr><td>${r.date?r.date.slice(5).replace('-','/'):'—'}</td><td class="mono">${esc(r.t)}</td><td>${esc(r.area)}</td><td>${esc(r.floor)}</td><td>${esc(r.col)}</td><td>${esc(r.vendor)}</td><td class="num">${r.iso||''}</td><td class="num">${r.lego||''}</td><td>${r.st==='齊全'?'齊全':'<b>'+esc(r.st)+'</b>'}</td>${DRP?'':`<td>${r.appr==='已核准'?'核准':'—'}</td>`}</tr>`).join('')}</tbody></table></section>`}).join('')}`;
   let el=$('printArea');if(!el){el=document.createElement('div');el.id='printArea';document.body.appendChild(el)}el.innerHTML=html;
   const t=document.title;document.title=fname;setTimeout(()=>{window.print();setTimeout(()=>{document.title=t},500)},50)}
-function machBody(m){return `<div class="machbody"><div class="row" style="gap:10px"><button class="btn small" data-goq="${esc(m.t)}">查詢這台機台</button><span class="src">${esc([m.vendor,m.job&&m.job.doneBy?'完成人 '+m.job.doneBy:'',m.job?'完工 '+String(m.job.doneAt||'').slice(0,10):'無裝機排程'].filter(Boolean).join(' · '))}</span></div>
+function machBody(m){return `<div class="machbody"><div class="row" style="gap:10px">${DRP?'':`<button class="btn small" data-goq="${esc(m.t)}">查詢這台機台</button>`}<span class="src">${esc([m.vendor,m.job&&m.job.doneBy?'完成人 '+m.job.doneBy:'',m.job?'完工 '+String(m.job.doneAt||'').slice(0,10):'無裝機排程'].filter(Boolean).join(' · '))}</span></div>
     <section class="iso">${catSec(m.t,'iso',true)}${catSec(m.t,'lego',true)}</section></div>`}
 // 收合中的月份／機台先不產生內容，展開時才補上
 function fillLazy(d){if(!ISO_LAZY)return;
@@ -873,7 +875,7 @@ $('isoView').addEventListener('input',e=>{const id=e.target.id;if(id==='isoQ')st
 $('isoView').addEventListener('click',e=>{const b=e.target.closest('[data-isof]');if(b){state.isoF=b.dataset.isof;renderIso();return}
   const ex=e.target.closest('[data-isoexp]');if(ex){const o=ex.dataset.isoexp==='1';if(o)document.querySelectorAll('#isoList details.mgrp').forEach(fillLazy);document.querySelectorAll('#isoList details').forEach(d=>{d.open=o;if(d.matches('.mgrp'))ISO_OPEN.m.set(d.dataset.m,o);else if(o)ISO_OPEN.k.add(d.dataset.k);else ISO_OPEN.k.delete(d.dataset.k)});return}
   const rg=e.target.closest('[data-isorange]');if(rg){const v=rg.dataset.isorange,t=todayStr();if(v==='clear'){state.isoQ='';state.isoFrom='';state.isoTo=''}else if(v==='month'){state.isoFrom=t.slice(0,8)+'01';state.isoTo=t}else{state.isoFrom=addDays(t,-(+v-1));state.isoTo=t}renderIso();return}
-  const gq=e.target.closest('[data-goq]');if(gq){state.view='query';state.q=gq.dataset.goq;$('q').value=state.q;history.replaceState(null,'','#query');save();render();window.scrollTo({top:0})}});
+  const gq=e.target.closest('[data-goq]');if(gq&&!DRP){state.view='query';state.q=gq.dataset.goq;$('q').value=state.q;history.replaceState(null,'','#query');save();render();window.scrollTo({top:0})}});
 // 機台會勘紀錄
 let SVY=[];const SVPEND={};let SVF=null;state.svyF='open';
 const VENDORS=[['鼎京','12mm'],['聖凰','1/4"（2分）'],['UJR','1/2"（4分）'],['Justen','6mm']];
@@ -971,15 +973,15 @@ function renderSvy(){if(!SVF)SVF=blankSvy();const f=state.svyF;
   const row=x=>`<tr class="${x.done?'done':''}"><td><input type="checkbox" data-svdone="${esc(x.id)}"${x.done?' checked':''}${x.auto&&x.done?' disabled title="依每日施工進度自動判斷"':''} aria-label="完成" style="width:18px;height:18px;accent-color:var(--accent)"></td>
     <td><button class="pt" data-svq="${esc(x.tool)}" style="font-weight:600">${esc(x.tool)}</button>${x.auto?`<div class="lk" style="color:${x.done?'var(--ok)':'var(--warn,#b7791f)'}">裝機 100%${x.auto.hook?' '+md(x.auto.hook):''}${x.auto.nogas?' · 完成':x.done?` · 送氣完成${x.auto.gas?' '+md(x.auto.gas):''}`:' · 待送氣'}</div>`:''}<button type="button" class="lk svmc" data-svedit="${esc(x.id)}" title="點一下修改 MICAP">MICAP ${x.micap?esc(x.micap):'＋'}</button>${x.link?`<div class="lk">＋${esc(x.link)}</div>`:''}${DRP?(x.drain&&x.drain.length?`<button type="button" class="btn small specbtn" data-svspec="${esc(x.id)}" aria-expanded="${SVOPEN.has(x.id)}">${SVOPEN.has(x.id)?'▾':'▸'} Drain 需求 ${x.drain.length}</button>`:'<div class="lk">尚無 Drain 需求（匯入 TUMS）</div>'):x.spec&&x.spec.length?`<button type="button" class="btn small specbtn" data-svspec="${esc(x.id)}" aria-expanded="${SVOPEN.has(x.id)}">${SVOPEN.has(x.id)?'▾':'▸'} Exhaust 需求 ${x.spec.length}</button>`:`<button type="button" class="btn small specbtn" data-spadd="${esc(x.id)}">＋ Exhaust 需求</button>`}</td>
     <td class="d">${esc(x.floor||'—')}</td><td class="d">${x.svy?md(x.svy):'—'}</td><td class="d">${x.odd?md(x.odd):'—'}</td><td class="d">${x.on?md(x.on):esc(x.onText||'—')}${x.on&&x.onText?`<div class="lk">${esc(x.onText)}</div>`:''}${onFlag(x)}</td><td class="d">${svyWork(x)}</td>
-    <td>${esc(x.gd||'')}</td><td>${esc(x.vendor||'')}</td><td>${svyProg(x)}</td>
-    <td class="acts"><button class="btn small" data-svedit="${esc(x.id)}">修改</button> <button class="btn small danger" data-svdel="${esc(x.id)}">刪除</button><div class="src" data-svmsg="${esc(x.id)}"></div></td></tr>${SPECED&&SPECED.id===x.id?`<tr class="specrow"><td colspan="11">${specEditor()}</td></tr>`:DRP?(x.drain&&x.drain.length&&SVOPEN.has(x.id)?`<tr class="specrow"><td colspan="11"><div class="src" style="margin-bottom:6px">${esc([x.area,x.floor,x.src].filter(Boolean).join(' · '))}</div>${drainTable(x.drain)}</td></tr>`:''):x.spec&&x.spec.length&&SVOPEN.has(x.id)?`<tr class="specrow"><td colspan="11"><div class="row" style="gap:10px;margin-bottom:6px"><span class="src">${esc([x.area,x.loc,x.floor,x.src].filter(Boolean).join(' · '))}</span><button type="button" class="btn small" data-spedit="${esc(x.id)}">編輯 Exhaust 需求</button></div>${specTable(x.spec)}</td></tr>`:''}`;
+    ${DRP?'':`<td>${esc(x.gd||'')}</td>`}<td>${esc(x.vendor||'')}</td><td>${svyProg(x)}</td>
+    <td class="acts"><button class="btn small" data-svedit="${esc(x.id)}">修改</button> <button class="btn small danger" data-svdel="${esc(x.id)}">刪除</button><div class="src" data-svmsg="${esc(x.id)}"></div></td></tr>${SPECED&&SPECED.id===x.id?`<tr class="specrow"><td colspan="${DRP?10:11}">${specEditor()}</td></tr>`:DRP?(x.drain&&x.drain.length&&SVOPEN.has(x.id)?`<tr class="specrow"><td colspan="${DRP?10:11}"><div class="src" style="margin-bottom:6px">${esc([x.area,x.floor,x.src].filter(Boolean).join(' · '))}</div>${drainTable(x.drain)}</td></tr>`:''):x.spec&&x.spec.length&&SVOPEN.has(x.id)?`<tr class="specrow"><td colspan="${DRP?10:11}"><div class="row" style="gap:10px;margin-bottom:6px"><span class="src">${esc([x.area,x.loc,x.floor,x.src].filter(Boolean).join(' · '))}</span><button type="button" class="btn small" data-spedit="${esc(x.id)}">編輯 Exhaust 需求</button></div>${specTable(x.spec)}</td></tr>`:''}`;
   const open=all.filter(x=>!x.done&&!x.wgas),wg=all.filter(x=>x.wgas).length,soon=open.filter(x=>x.on&&x.on>=todayStr()&&x.on<=addDays(todayStr(),7)).length,late=open.filter(x=>x.on&&x.on<todayStr()).length;
   $('svyView').innerHTML=`<div class="jobs"><div class="dayrow"><h2>機台會勘紀錄 <span class="count">${all.length} 筆 · 未完成 ${open.length}${wg?` · 待送氣 ${wg}`:''} · 已完成 ${all.filter(x=>x.done).length}${soon?` · 7 天內 ON ${soon}`:''}${late?` · 已過 ON ${late}`:''}</span></h2>
    <div class="filters" role="group" aria-label="會勘篩選">${(DRP?[['open','未完成'],['done','已完成'],['all','全部']]:[['open','未完成'],['gas','待送氣'],['done','已完成'],['all','全部']]).map(([k,v])=>`<button type="button" data-svf="${k}" aria-pressed="${f===k}">${v}</button>`).join('')}</div></div>
    <div class="row" style="gap:8px;margin:0 0 10px"><input id="svQ" type="search" value="${esc(state.svyQ||'')}" placeholder="搜尋機台、MICAP、併案、廠商、備註、派點" style="flex:1;max-width:420px">${sq?`<span class="src">找到 ${list.length} 筆（不分狀態）</span>`:''}</div>
    <div class="tumsbox"><label class="btn small primary" style="cursor:pointer">匯入 TUMS Excel<input type="file" id="tumsFile" hidden accept=".xlsx,.xls"></label><label class="btn small" style="cursor:pointer">匯入機台清單<input type="file" id="mlistFile" hidden accept=".xlsx,.xls"></label><span class="src">${DRP?'讀取 facility_drains 頁：派點、Drain 類別、化學品、流量、溫度、管徑、TPOC 一起帶入；機台名稱與 MICAP 同 Exhaust 的讀法':'讀取 facility_exhaust 頁：A 欄派點、C 欄最下面機台名稱、Function_Type 欄最下面 MICAP 與上方系統名稱，Exhaust 規格一起帶入'}</span><div id="tumsPrev"></div></div>
    ${DRP?'':`<div class="vleg"><span>廠商管徑：</span>${VENDORS.map(([v,d])=>`<span><b>${v}</b> ${d}</span>`).join('')}</div>`}
-   ${list.length?grps.map(g=>{const L=list.filter(x=>gk(x)===g);return `<section>${NOGRP?'':`<h3 class="subh">${esc(g)} <span class="count">${L.length} 筆</span></h3>`}<div class="tbl svtbl"><table><colgroup><col style="width:52px"><col style="width:170px"><col style="width:52px"><col style="width:64px"><col style="width:64px"><col style="width:110px"><col style="width:120px"><col style="width:120px"><col style="width:70px"><col><col style="width:130px"></colgroup><thead><tr><th>完成</th><th>機台</th><th>樓層</th><th>會勘</th><th>ODD</th><th>ON</th><th>施工</th><th>GD／N2 LP</th><th>廠商</th><th>備註</th><th></th></tr></thead><tbody>${L.map(row).join('')}</tbody></table></div></section>`}).join(''):`<div class="empty">${all.length?'沒有符合的紀錄。':'還沒有會勘紀錄，可以在下方新增。'}</div>`}
+   ${list.length?grps.map(g=>{const L=list.filter(x=>gk(x)===g);return `<section>${NOGRP?'':`<h3 class="subh">${esc(g)} <span class="count">${L.length} 筆</span></h3>`}<div class="tbl svtbl"><table><colgroup><col style="width:52px"><col style="width:170px"><col style="width:52px"><col style="width:64px"><col style="width:64px"><col style="width:110px"><col style="width:120px">${DRP?'':'<col style="width:120px">'}<col style="width:70px"><col><col style="width:130px"></colgroup><thead><tr><th>完成</th><th>機台</th><th>樓層</th><th>會勘</th><th>ODD</th><th>ON</th><th>施工</th>${DRP?'':'<th>GD／N2 LP</th>'}<th>廠商</th><th>備註</th><th></th></tr></thead><tbody>${L.map(row).join('')}</tbody></table></div></section>`}).join(''):`<div class="empty">${all.length?'沒有符合的紀錄。':'還沒有會勘紀錄，可以在下方新增。'}</div>`}
    <form class="jform" id="svForm" autocomplete="off"><h3 style="margin:0">${SVF.id?'修改會勘紀錄：'+esc(SVF.tool):'新增會勘紀錄'}</h3>
     <div class="fields">
      ${TLX?'':`<label class="f">分區<input id="sv_grp" list="svGrps" value="${esc(SVF.grp)}" placeholder="A3 / A1/A2"></label>`}
@@ -995,7 +997,7 @@ function renderSvy(){if(!SVF)SVF=blankSvy();const f=state.svyF;
      <label class="f">ON 說明（選填）<input id="sv_onText" value="${esc(SVF.onText)}" placeholder="例：9月底、10/30前"></label>
     </div>
     <div class="fields">
-     <label class="f">GD／N2 LP<input id="sv_gd" value="${esc(SVF.gd)}" placeholder='例：GD 主×4 支×0、GD 6"×2'></label>
+     ${DRP?'':`<label class="f">GD／N2 LP<input id="sv_gd" value="${esc(SVF.gd)}" placeholder='例：GD 主×4 支×0、GD 6"×2'></label>`}
      <label class="f">廠商<input id="sv_vendor" list="svVendors" value="${esc(SVF.vendor)}" placeholder="鼎京 / 聖凰"></label>
      <label class="f" style="grid-column:span 2">備註<input id="sv_note" value="${esc(SVF.note)}" placeholder="例：改圖、預置 OK 差 6&quot;"></label>
     </div>
@@ -1088,7 +1090,7 @@ $('svyView').addEventListener('click',async e=>{
       const m=document.querySelector(`[data-svmsg="${CSS.escape(r.item.id)}"]`);if(m)m.textContent=ex?'已更新 Exhaust 規格':'已加入'}
     catch(err){tk.disabled=false;$('tumsMsg').textContent=err.message}return}
   const f=e.target.closest('[data-svf]');if(f){state.svyF=f.dataset.svf;renderSvy();return}
-  const q=e.target.closest('[data-svq]');if(q){state.view='query';state.q=q.dataset.svq;$('q').value=state.q;history.replaceState(null,'','#query');save();render();window.scrollTo({top:0});return}
+  const q=e.target.closest('[data-svq]');if(q&&!DRP){state.view='query';state.q=q.dataset.svq;$('q').value=state.q;history.replaceState(null,'','#query');save();render();window.scrollTo({top:0});return}
   const ed=e.target.closest('[data-svedit]');if(ed){const x=SVY.find(y=>y.id===ed.dataset.svedit);if(!x)return;SVF=blankSvy(x);renderSvy();$('svForm').scrollIntoView({behavior:'smooth',block:'start'});if(ed.classList.contains('svmc'))setTimeout(()=>{const i=$('sv_micap');if(i){i.focus();i.select()}},300);return}
   if(e.target.closest('[data-svcancel]')){SVF=blankSvy();renderSvy();return}
   const del=e.target.closest('[data-svdel]');if(del){const id=del.dataset.svdel;if(del.dataset.confirm!=='1'){del.dataset.confirm='1';del.textContent='再按一次確定';return}
@@ -1366,7 +1368,7 @@ $('jobsView').addEventListener('click',async e=>{
   const fp=e.target.closest('[data-fplant]');if(fp){FORM.plant=fp.dataset.fplant;FORM.tool='';FORM.apprId='';FORM.pts=null;renderJobs();return}
   const kb=e.target.closest('[data-kind]');if(kb){FORM.kind=kb.dataset.kind;FORM.pts=null;renderJobs();return}
   const pa=e.target.closest('[data-pkall]');if(pa){const a=D.appr.find(x=>String(x.id)===String(FORM.apprId));if(a){FORM.pts=new Set(pa.dataset.pkall==='1'?a.p.map(p=>EXQ.codeKey(p[0])):[]);($('jfPts')||{}).innerHTML=ptPicker()}return}
-  const gq=e.target.closest('[data-goq]');if(gq){state.view='query';state.q=gq.dataset.goq;$('q').value=state.q;history.replaceState(null,'','#query');save();render();window.scrollTo({top:0});return}
+  const gq=e.target.closest('[data-goq]');if(gq&&!DRP){state.view='query';state.q=gq.dataset.goq;$('q').value=state.q;history.replaceState(null,'','#query');save();render();window.scrollTo({top:0});return}
   const del=e.target.closest('[data-jdel]');if(del){const id=del.dataset.jdel;if(del.dataset.confirm!=='1'){del.dataset.confirm='1';del.textContent='再按一次確定刪除';return}
     del.disabled=true;try{const j=JOBS.find(x=>x.id===id);await call('api/jobs/'+id,'DELETE');PEND.jobs[id]={job:null,t:Date.now()};JOBS=applyJobPending(JOBS);
       if(j&&j.done&&(j.kind||'gas')==='gas'&&j.apprId){const at=new Date().toISOString();for(const c of j.points)PEND.gasp[j.apprId+'|'+c]={v:'no',at,t:Date.now()}}prepare();updBadge()}
