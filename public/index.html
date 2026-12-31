@@ -489,7 +489,9 @@ function applyJobState(){
     v.jobs.push(j);if(j.area)v.a=j.area;if(j.floor)v.f=j.floor;m.set(k,v)}
   D.virt=[...m.values()];for(const v of D.virt){v.jobs.sort(ord);v.gasSt=siteState(v,v.jobs,'no')}}
 const DAYS=j=>j.days&&j.days.length?j.days:[j.date];const md=d=>d.slice(5).replace('-','/');
-const tkey=t=>norm(t).replace(/\(.*$/,'');
+// 同一台：括號內容、尾巴的 -1／-2… 分段編號都不算（TSODNB0200-1～-4 = TSODNB0200）
+const tkey=t=>norm(t).replace(/\(.*$/,'').replace(/-\d{1,2}$/,'');
+const tbase=t=>String(t||'').trim().replace(/\s*-\d{1,2}$/,'');
 const CATL={iso:'ISO 圖',lego:'樂高圖'};
 // 圖檔索引：同一次畫面更新內共用，避免每台機台都把全部圖檔掃一遍
 let ISOIDX=null;
@@ -808,7 +810,7 @@ function ptPicker(){const a=FORM.apprId&&D.appr.find(x=>String(x.id)===String(FO
 // 已完工：裝機排程已勾完成的機台（以最近完成的一筆為準），另含已上傳 ISO 圖但沒有排程的機台
 function doneMachines(){const m=new Map();
   // 裝機勾「完成」或進度填到 100% 都算完工（跟會勘紀錄同一個標準）
-  for(const j0 of (typeof JOBS!=='undefined'?JOBS:[])){if(j0.kind!=='hook'||!(j0.done||pctNow(j0)===100))continue;const j=j0.doneAt?j0:{...j0,doneAt:DAYS(j0)[DAYS(j0).length-1]};const k=tkey(j.tool);const o=m.get(k);if(!o||String(j.doneAt)>String(o.job.doneAt))m.set(k,{k,t:j.tool,job:j})}
+  for(const j0 of (typeof JOBS!=='undefined'?JOBS:[])){if(j0.kind!=='hook'||!(j0.done||pctNow(j0)===100))continue;const j=j0.doneAt?j0:{...j0,doneAt:DAYS(j0)[DAYS(j0).length-1]};const k=tkey(j.tool);const o=m.get(k);const segs=new Set([...(o?o.segs:[]),norm(j.tool)]);if(!o||String(j.doneAt)>String(o.job.doneAt))m.set(k,{k,t:tbase(j.tool),job:j,segs});else o.segs=segs}
   for(const f of Object.values(D.iso||{})){const k=tkey(f.t);if(!m.has(k))m.set(k,{k,t:f.t,job:null})}
   return [...m.values()].map(x=>{const a=findAppr(x.t);const j=x.job||{};return {...x,a,area:j.area||(a&&a.a)||'',floor:j.floor||(a&&a.f)||'',col:j.col||'',vendor:j.vendor||'',files:isoFor(x.t),n:fcount(x.t),miss:!fcount(x.t).iso||!fcount(x.t).lego}})
    .sort((x,y)=>String(y.job&&y.job.doneAt||'').localeCompare(String(x.job&&x.job.doneAt||''))||x.t.localeCompare(y.t))}
@@ -823,7 +825,7 @@ function renderIsoList(){const {all,list}=isoFiltered();
   const keys=[...new Set(list.map(mk))].sort((a,b)=>a==='none'?1:b==='none'?-1:b.localeCompare(a));
   const mOpen=k=>ISO_OPEN.m.has(k)?ISO_OPEN.m.get(k):k===keys[0];
   const ml=k=>k==='none'?'無完工日期':`${+k.slice(0,4)} 年 ${+k.slice(5,7)} 月`;
-  const item=m=>{const op=filt&&state.isoQ||ISO_OPEN.k.has(m.k);return `<details class="mach" data-k="${esc(m.k)}"${op?' open':''}><summary><span class="id">${esc(m.t)}</span>${fchips(m.t,true)}${m.a?'':' <span class="chip unappr">點位未核准</span>'}
+  const item=m=>{const op=filt&&state.isoQ||ISO_OPEN.k.has(m.k);return `<details class="mach" data-k="${esc(m.k)}"${op?' open':''}><summary><span class="id">${esc(m.t)}</span>${m.segs&&m.segs.size>1?` <span class="chip isoc">${m.segs.size} 段配管</span>`:''}${fchips(m.t,true)}${m.a||DRP?'':' <span class="chip unappr">點位未核准</span>'}
      <span class="kv">${esc([m.area,m.floor,m.col].filter(Boolean).join(' · ')||'—')}</span>${m.job?`<span class="kv">完工 <b>${esc(String(m.job.doneAt||'').slice(5,10).replace('-','/'))}</b></span>`:''}<span class="src" data-isomsg="${esc(m.k)}"></span></summary>
     ${op?machBody(m):'<div class="machbody" data-lazy="1"></div>'}</details>`};
   const grp=k=>{const L=list.filter(m=>mk(m)===k),pd=L.filter(m=>m.miss).length,op=filt||mOpen(k);
